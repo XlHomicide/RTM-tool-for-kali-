@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>AriseOutfitRtm.Gui</RootNamespace>
+    <AssemblyName>AriseOutfitRtm.Gui</AssemblyName>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AriseOutfitRtm.Core\AriseOutfitRtm.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\profile\offsets.ini" Link="profile\offsets.ini" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\profile\game.ini" Link="profile\game.ini" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\profile\outfit_example.txt" Link="profile\outfit_example.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\payload\ps4debug.bin" Link="payload\ps4debug.bin" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.1.3" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.1.3" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.1.3" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.1.3" />
+  </ItemGroup>
+
+</Project>
