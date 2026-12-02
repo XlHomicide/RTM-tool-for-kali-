@@ -1,0 +1,89 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="AriseOutfitRtm.Gui.MainWindow"
+        Title="Arise Outfit RTM — Linux (outfit-only)"
+        Width="1180" Height="780" MinWidth="1000" MinHeight="680">
+  <DockPanel Margin="10">
+
+    <!-- Connection bar -->
+    <Border DockPanel.Dock="Top" BorderBrush="Gray" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,10">
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <TextBlock Text="PS4 IP:" VerticalAlignment="Center" />
+        <TextBox Name="IpTextBox" Width="140" Watermark="192.168.1.x" />
+        <Button Name="ConnectPs4Button" Content="1. Connect PS4" Click="ConnectPs4Button_Click" />
+        <Button Name="ConnectGameButton" Content="2. Connect GTA V" Click="ConnectGameButton_Click" IsEnabled="False" />
+        <Button Name="DisconnectButton" Content="Disconnect" Click="DisconnectButton_Click" IsEnabled="False" />
+        <TextBlock Name="FirmwareLabel" Text="FW: —" VerticalAlignment="Center" Foreground="Gray" />
+        <TextBlock Name="TitleIdLabel" Text="Title ID: —" VerticalAlignment="Center" Foreground="Gray" />
+        <TextBlock Name="PatchLabel" Text="Patch: —" VerticalAlignment="Center" Foreground="Gray" />
+        <TextBlock Name="StatusLabel" Text="Not connected" VerticalAlignment="Center" FontWeight="Bold" />
+      </StackPanel>
+    </Border>
+
+    <!-- Log -->
+    <Border DockPanel.Dock="Bottom" BorderBrush="Gray" BorderThickness="1" CornerRadius="4" Padding="6" Margin="0,10,0,0" Height="120">
+      <ScrollViewer Name="LogScroll">
+        <TextBlock Name="LogText" TextWrapping="Wrap" FontFamily="monospace" FontSize="11" />
+      </ScrollViewer>
+    </Border>
+
+    <Grid ColumnDefinitions="300,*,320">
+
+      <!-- Left: outfit slots + name -->
+      <Border Grid.Column="0" BorderBrush="Gray" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,10,0">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="Outfit slots" FontWeight="Bold" Margin="0,0,0,6" />
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,6">
+            <Button Name="RefreshButton" Content="Refresh" Click="RefreshButton_Click" IsEnabled="False" />
+          </StackPanel>
+          <StackPanel DockPanel.Dock="Bottom" Spacing="4" Margin="0,8,0,0">
+            <TextBlock Text="Name (max 31 bytes):" />
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBox Name="NameBox" Width="180" />
+              <TextBlock Name="NameBytesLabel" Text="0/31" VerticalAlignment="Center" Foreground="Gray" />
+            </StackPanel>
+            <Button Name="SaveNameButton" Content="Save name" Click="SaveNameButton_Click" IsEnabled="False" HorizontalAlignment="Left" />
+          </StackPanel>
+          <ListBox Name="SlotListBox" SelectionChanged="SlotListBox_SelectionChanged" />
+        </DockPanel>
+      </Border>
+
+      <!-- Middle: components -->
+      <Border Grid.Column="1" BorderBrush="Gray" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,10,0">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="Components (draw / texture)" FontWeight="Bold" Margin="0,0,0,6" />
+          <Button DockPanel.Dock="Bottom" Name="SaveComponentsButton" Content="Save components to selected slot"
+                  Click="SaveComponentsButton_Click" IsEnabled="False" Margin="0,8,0,0" HorizontalAlignment="Left" />
+          <ScrollViewer>
+            <StackPanel Name="ComponentsPanel" Spacing="4" />
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+
+      <!-- Right: import / export / presets -->
+      <Border Grid.Column="2" BorderBrush="Gray" BorderThickness="1" CornerRadius="4" Padding="10">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="Import / Export" FontWeight="Bold" Margin="0,0,0,6" />
+          <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,10">
+            <TextBox Name="ImportBox" Height="140" AcceptsReturn="True" TextWrapping="Wrap"
+                     Watermark="name = My outfit&#10;top = 7/0&#10;undershirt = 15/0&#10;..." />
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button Name="ApplyImportButton" Content="Apply to selected slot" Click="ApplyImportButton_Click" IsEnabled="False" />
+              <Button Name="ImportFileButton" Content="Import .txt…" Click="ImportFileButton_Click" IsEnabled="False" />
+              <Button Name="ExportFileButton" Content="Export slot…" Click="ExportFileButton_Click" IsEnabled="False" />
+            </StackPanel>
+          </StackPanel>
+
+          <TextBlock DockPanel.Dock="Top" Text="Saved presets (local, on this PC)" FontWeight="Bold" Margin="0,4,0,6" />
+          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
+            <Button Name="SavePresetButton" Content="Save as preset…" Click="SavePresetButton_Click" />
+            <Button Name="LoadPresetButton" Content="Load into slot" Click="LoadPresetButton_Click" IsEnabled="False" />
+            <Button Name="RenamePresetButton" Content="Rename…" Click="RenamePresetButton_Click" />
+            <Button Name="DeletePresetButton" Content="Delete" Click="DeletePresetButton_Click" />
+          </StackPanel>
+          <ListBox Name="PresetListBox" SelectionChanged="PresetListBox_SelectionChanged" />
+        </DockPanel>
+      </Border>
+    </Grid>
+  </DockPanel>
+</Window>
