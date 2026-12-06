@@ -26,5 +26,11 @@
     <Style Selector="ToggleButton:checked /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource EnkishCrimson}" />
     </Style>
+    <Style Selector="Border.lockedChip">
+      <Setter Property="BorderBrush" Value="Gray" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Padding" Value="8,4" />
+    </Style>
   </Application.Styles>
 </Application>

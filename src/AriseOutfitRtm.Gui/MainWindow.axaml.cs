@@ -6,11 +6,13 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using AriseOutfitRtm.Core;
 using AriseOutfitRtm.Core.Outfits;
+using AriseOutfitRtm.Core.StoryMode;
 
 namespace AriseOutfitRtm.Gui
 {
@@ -31,13 +33,20 @@ namespace AriseOutfitRtm.Gui
 
         private readonly Dictionary<string, NumericUpDown> drawBoxes = new();
         private readonly Dictionary<string, NumericUpDown> texBoxes = new();
+        private readonly Dictionary<string, Control> componentCards = new();
+        private readonly List<(string Title, Control Header, (string Label, string Key)[] Parts)> componentSections = new();
 
         private readonly OutfitRtmSession session;
         private readonly OutfitPresetStore presetStore;
         private readonly VehicleNoteStore vehicleNoteStore;
+        private readonly SaveBackupManager storyModeBackupManager;
         private readonly string payloadPath;
 
         private bool attached;
+
+        // ---- Story Mode Studio state -------------------------------------------
+        private IReadOnlyList<SaveFileInfo> storyModeScannedSaves = new List<SaveFileInfo>();
+        private IReadOnlyList<SaveBackupInfo> storyModeBackups = new List<SaveBackupInfo>();
 
         // ---- undo/redo history -------------------------------------------------
         // Every (name, components) state the build area has actually been in,
@@ -70,9 +79,17 @@ namespace AriseOutfitRtm.Gui
                 "arise-outfit-rtm", "vehicle-notes");
             vehicleNoteStore = new VehicleNoteStore(vehicleNotesDirectory);
 
+            string storyModeBackupsDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.Create),
+                "arise-outfit-rtm", "story-mode-backups");
+            storyModeBackupManager = new SaveBackupManager(storyModeBackupsDirectory);
+
             BuildComponentRows();
+            ReapplyComponentSearch();
             RefreshPresetList();
             RefreshVehicleNoteList();
+            RefreshStoryModeBackupList();
+            StoryModeBlockerLabel.Text = SaveContentInspector.Inspect(new SaveFileInfo()).BlockerReason;
             UpdatePreview(recordHistory: false);
             ResetHistory(NameBox.Text ?? string.Empty, ReadComponentsFromGrid());
             suppressHistory = false;
@@ -393,6 +410,7 @@ namespace AriseOutfitRtm.Gui
             header.Classes.Add("sectionHeader");
             section.Children.Add(header);
             section.Children.Add(cards);
+            componentSections.Add((title, header, parts));
             return section;
         }
 
@@ -420,8 +438,8 @@ namespace AriseOutfitRtm.Gui
                 FontSize = 14, FormatString = "0", Increment = 1, Value = 0,
                 Minimum = OutfitValidator.MinTexIndex, Maximum = OutfitValidator.MaxTexIndex,
             };
-            draw.ValueChanged += (_, _) => UpdatePreview();
-            tex.ValueChanged += (_, _) => UpdatePreview();
+            draw.ValueChanged += (_, _) => { UpdatePreview(); ReapplyComponentSearch(); };
+            tex.ValueChanged += (_, _) => { UpdatePreview(); ReapplyComponentSearch(); };
             drawBoxes[key] = draw;
             texBoxes[key] = tex;
 
@@ -441,7 +459,7 @@ namespace AriseOutfitRtm.Gui
             content.Children.Add(draw);
             content.Children.Add(tex);
 
-            return new Border
+            Border card = new Border
             {
                 BorderBrush = Brushes.Gray, BorderThickness = new Avalonia.Thickness(1), CornerRadius = new Avalonia.CornerRadius(4),
                 Padding = new Avalonia.Thickness(6, 5), Margin = new Avalonia.Thickness(0, 0, 6, 6),
@@ -449,6 +467,42 @@ namespace AriseOutfitRtm.Gui
                 ClipToBounds = true,
                 Child = content,
             };
+            componentCards[key] = card;
+            return card;
+        }
+
+        // Searches only the real data already in the grid: each component's own
+        // label (e.g. "Hat") and its current draw/tex index. A numeric query
+        // matches components whose CURRENT draw or tex value equals that number -
+        // it is not a lookup against any verified clothing-item name database,
+        // because this project has none and won't invent one.
+        private void ComponentSearchBox_TextChanged(object? sender, Avalonia.Controls.TextChangedEventArgs e) => ReapplyComponentSearch();
+
+        private void ReapplyComponentSearch()
+        {
+            if (ComponentSearchBox == null || ComponentSearchStatusLabel == null)
+                return;
+
+            string query = ComponentSearchBox.Text?.Trim() ?? string.Empty;
+            bool isNumeric = int.TryParse(query, out int queryValue);
+            int shown = 0, total = 0;
+
+            foreach ((string sectionTitle, Control header, (string Label, string Key)[] parts) in componentSections)
+            {
+                int sectionShown = 0;
+                foreach ((string label, string key) in parts)
+                {
+                    total++;
+                    bool matches = query.Length == 0
+                        || label.Contains(query, StringComparison.OrdinalIgnoreCase)
+                        || (isNumeric && (Draw(key) == queryValue || Tex(key) == queryValue));
+                    componentCards[key].IsVisible = matches;
+                    if (matches) { shown++; sectionShown++; }
+                }
+                header.IsVisible = sectionShown > 0;
+            }
+
+            ComponentSearchStatusLabel.Text = query.Length == 0 ? $"{total} components" : $"{shown} of {total} match";
         }
 
         private void Fill(string key, int draw, int tex)
@@ -1303,20 +1357,21 @@ namespace AriseOutfitRtm.Gui
 
         // ---- studio navigation --------------------------------------------------
 
-        private void OutfitStudioNavButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-        {
-            OutfitStudioNavButton.IsChecked = true;
-            VehicleStudioNavButton.IsChecked = false;
-            OutfitStudioPage.IsVisible = true;
-            VehicleStudioPage.IsVisible = false;
-        }
+        private void OutfitStudioNavButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ShowStudioPage(OutfitStudioPage, OutfitStudioNavButton);
 
-        private void VehicleStudioNavButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        private void VehicleStudioNavButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ShowStudioPage(VehicleStudioPage, VehicleStudioNavButton);
+
+        private void StoryModeStudioNavButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ShowStudioPage(StoryModeStudioPage, StoryModeStudioNavButton);
+
+        private void ShowStudioPage(Control page, ToggleButton navButton)
         {
-            VehicleStudioNavButton.IsChecked = true;
-            OutfitStudioNavButton.IsChecked = false;
-            VehicleStudioPage.IsVisible = true;
-            OutfitStudioPage.IsVisible = false;
+            OutfitStudioPage.IsVisible = ReferenceEquals(page, OutfitStudioPage);
+            VehicleStudioPage.IsVisible = ReferenceEquals(page, VehicleStudioPage);
+            StoryModeStudioPage.IsVisible = ReferenceEquals(page, StoryModeStudioPage);
+
+            OutfitStudioNavButton.IsChecked = ReferenceEquals(navButton, OutfitStudioNavButton);
+            VehicleStudioNavButton.IsChecked = ReferenceEquals(navButton, VehicleStudioNavButton);
+            StoryModeStudioNavButton.IsChecked = ReferenceEquals(navButton, StoryModeStudioNavButton);
         }
 
         // ---- Vehicle Studio (local notes only - see VehicleNoteStore) ----------
@@ -1407,6 +1462,232 @@ namespace AriseOutfitRtm.Gui
             RefreshVehicleNoteList();
             LoadVehicleNoteIntoFields(new VehicleNote());
             Log($"Vehicle note '{name}' deleted.");
+        }
+
+        // ---- Story Mode Studio (real file-level save management only) ---------
+        // No GTA V save content or PS4 save-container encryption is verified for
+        // this project, so everything here operates on save files/folders as
+        // opaque bytes: detect, back up, restore, compare, hash. See
+        // SaveContentInspector for exactly why character/stat/mission editing is
+        // not implemented.
+
+        private SaveFileInfo? SelectedStoryModeSave()
+        {
+            int index = StoryModeSaveListBox.SelectedIndex;
+            return index >= 0 && index < storyModeScannedSaves.Count ? storyModeScannedSaves[index] : null;
+        }
+
+        private SaveBackupInfo? SelectedStoryModeBackup()
+        {
+            int index = StoryModeBackupListBox.SelectedIndex;
+            return index >= 0 && index < storyModeBackups.Count ? storyModeBackups[index] : null;
+        }
+
+        private static string FormatSave(SaveFileInfo save)
+        {
+            string kind = save.Kind switch
+            {
+                SaveKind.PcProfileSave => "PC profile save",
+                SaveKind.Ps4ContainerExport => "PS4 save export",
+                _ => "unrecognized",
+            };
+            return $"{save.Name}  [{kind}, {FormatSize(save.SizeBytes)}, {save.LastModifiedUtc.ToLocalTime():g}]";
+        }
+
+        private static string FormatSize(long bytes)
+        {
+            if (bytes >= 1024 * 1024)
+                return $"{bytes / (1024.0 * 1024.0):0.0} MB";
+            if (bytes >= 1024)
+                return $"{bytes / 1024.0:0.0} KB";
+            return $"{bytes} B";
+        }
+
+        private async void StoryModeBrowseButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            IReadOnlyList<IStorageFolder> folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = "Select the folder containing your GTA V saves",
+                AllowMultiple = false,
+            });
+
+            if (folders.Count > 0 && folders[0].TryGetLocalPath() is string path)
+                StoryModeSaveFolderBox.Text = path;
+        }
+
+        private void StoryModeScanButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            string? folder = StoryModeSaveFolderBox.Text;
+            if (string.IsNullOrWhiteSpace(folder))
+            {
+                StoryModeScanStatusLabel.Text = "Enter or browse to a folder first.";
+                return;
+            }
+
+            try
+            {
+                storyModeScannedSaves = SaveFileScanner.Scan(folder);
+                StoryModeSaveListBox.ItemsSource = storyModeScannedSaves.Select(FormatSave).ToList();
+                StoryModeScanStatusLabel.Text = storyModeScannedSaves.Count == 1
+                    ? "1 save found."
+                    : $"{storyModeScannedSaves.Count} saves found.";
+                Log($"Story Mode: scanned '{folder}' - {storyModeScannedSaves.Count} save(s) found.");
+            }
+            catch (Exception ex)
+            {
+                storyModeScannedSaves = new List<SaveFileInfo>();
+                StoryModeSaveListBox.ItemsSource = null;
+                StoryModeScanStatusLabel.Text = "Error: " + ex.Message;
+                Log("Story Mode scan error: " + ex.Message);
+            }
+        }
+
+        private void StoryModeSaveListBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            SaveFileInfo? save = SelectedStoryModeSave();
+            StoryModeBackupNowButton.IsEnabled = save != null;
+            StoryModeVerifyButton.IsEnabled = save != null;
+            StoryModeCompareButton.IsEnabled = save != null && !save.IsDirectory;
+
+            StoryModeSelectedSaveLabel.Text = save == null
+                ? "No save selected."
+                : $"{save.Name}\nPath: {save.FullPath}\nKind: {save.Kind}\nSize: {FormatSize(save.SizeBytes)}\nModified: {save.LastModifiedUtc.ToLocalTime():G}";
+        }
+
+        private void StoryModeBackupNowButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            SaveFileInfo? save = SelectedStoryModeSave();
+            if (save == null)
+                return;
+
+            try
+            {
+                SaveBackupInfo backup = storyModeBackupManager.CreateBackup(save);
+                RefreshStoryModeBackupList();
+                StoryModeActionResultLabel.Text = $"Backed up '{save.Name}' to:\n{backup.BackupPath}";
+                Log($"Story Mode: backed up '{save.Name}'.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Backup failed: " + ex.Message;
+                Log("Story Mode backup error: " + ex.Message);
+            }
+        }
+
+        private void StoryModeVerifyButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            SaveFileInfo? save = SelectedStoryModeSave();
+            if (save == null)
+                return;
+
+            try
+            {
+                string hash = save.IsDirectory
+                    ? SaveIntegrityChecker.ComputeSha256Hex(save)
+                    : SaveIntegrityChecker.ComputeSha256Hex(save.FullPath);
+                StoryModeActionResultLabel.Text = $"SHA-256 of '{save.Name}':\n{hash}";
+                Log($"Story Mode: verified '{save.Name}' (SHA-256 computed).");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Verify failed: " + ex.Message;
+                Log("Story Mode verify error: " + ex.Message);
+            }
+        }
+
+        private async void StoryModeCompareButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            SaveFileInfo? save = SelectedStoryModeSave();
+            if (save == null || save.IsDirectory)
+                return;
+
+            IReadOnlyList<IStorageFile> files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Compare with file",
+                AllowMultiple = false,
+            });
+            if (files.Count == 0 || files[0].TryGetLocalPath() is not string otherPath)
+                return;
+
+            try
+            {
+                SaveComparisonResult result = SaveComparer.Compare(save.FullPath, otherPath);
+                StoryModeActionResultLabel.Text = $"Compare '{save.Name}' vs '{Path.GetFileName(otherPath)}':\n{result.Summary}";
+                Log($"Story Mode: compared '{save.Name}' with '{otherPath}' - {(result.Identical ? "identical" : "differs")}.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Compare failed: " + ex.Message;
+                Log("Story Mode compare error: " + ex.Message);
+            }
+        }
+
+        private void RefreshStoryModeBackupList()
+        {
+            storyModeBackups = storyModeBackupManager.ListBackups();
+            StoryModeBackupListBox.ItemsSource = storyModeBackups
+                .Select(b => $"{b.OriginalName}  [{b.CreatedUtc.ToLocalTime():g}]")
+                .ToList();
+            StoryModeRestoreBackupButton.IsEnabled = false;
+        }
+
+        private void StoryModeBackupListBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            StoryModeRestoreBackupButton.IsEnabled = SelectedStoryModeBackup() != null;
+        }
+
+        private async void StoryModeRestoreBackupButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            SaveBackupInfo? backup = SelectedStoryModeBackup();
+            if (backup == null)
+                return;
+
+            bool backupIsDirectory = Directory.Exists(backup.BackupPath);
+            string? destination;
+
+            if (backupIsDirectory)
+            {
+                IReadOnlyList<IStorageFolder> folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+                {
+                    Title = $"Choose where to restore '{backup.OriginalName}' (a new subfolder will be created there)",
+                    AllowMultiple = false,
+                });
+                destination = folders.Count > 0 && folders[0].TryGetLocalPath() is string parent
+                    ? Path.Combine(parent, backup.OriginalName)
+                    : null;
+            }
+            else
+            {
+                IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+                {
+                    Title = $"Restore '{backup.OriginalName}' to...",
+                    SuggestedFileName = backup.OriginalName,
+                });
+                destination = file?.TryGetLocalPath();
+            }
+
+            if (destination == null)
+                return;
+
+            bool destinationExists = backupIsDirectory ? Directory.Exists(destination) : File.Exists(destination);
+            bool confirmed = await Dialogs.ConfirmAsync(this, "Restore backup",
+                destinationExists
+                    ? $"'{destination}' already exists and will be OVERWRITTEN with the backup from {backup.CreatedUtc.ToLocalTime():g}. Continue?"
+                    : $"Restore backup from {backup.CreatedUtc.ToLocalTime():g} to '{destination}'?");
+            if (!confirmed)
+                return;
+
+            try
+            {
+                storyModeBackupManager.Restore(backup.BackupPath, destination, overwrite: true);
+                StoryModeActionResultLabel.Text = $"Restored '{backup.OriginalName}' to:\n{destination}";
+                Log($"Story Mode: restored backup of '{backup.OriginalName}' to '{destination}'.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Restore failed: " + ex.Message;
+                Log("Story Mode restore error: " + ex.Message);
+            }
         }
     }
 }

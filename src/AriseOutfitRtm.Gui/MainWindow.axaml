@@ -77,6 +77,8 @@
                           HorizontalContentAlignment="Center" FontSize="12" Padding="4,8" Click="OutfitStudioNavButton_Click" />
             <ToggleButton Name="VehicleStudioNavButton" Content="Vehicle Studio" HorizontalAlignment="Stretch"
                           HorizontalContentAlignment="Center" FontSize="12" Padding="4,8" Click="VehicleStudioNavButton_Click" />
+            <ToggleButton Name="StoryModeStudioNavButton" Content="Story Mode Studio" HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Center" FontSize="12" Padding="4,8" Click="StoryModeStudioNavButton_Click" />
           </StackPanel>
         </DockPanel>
       </Border>
@@ -120,6 +122,13 @@
             <Button Name="OpenVisualReferenceButton" Content="Visual reference (amethxst.dev) ↗" Click="OpenVisualReferenceButton_Click"
                     DockPanel.Dock="Right" HorizontalAlignment="Right"
                     ToolTip.Tip="Opens amethxst.dev's GTA outfit builder in your default browser, as its own separate window - for looking at visually while you build here, nothing is embedded or sent" />
+          </DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <TextBlock Name="ComponentSearchStatusLabel" DockPanel.Dock="Right" VerticalAlignment="Center"
+                       FontSize="11" Foreground="Gray" Margin="8,0,0,0" />
+            <TextBox Name="ComponentSearchBox" Watermark="Search by component name, or by its current draw/tex index..."
+                     TextChanged="ComponentSearchBox_TextChanged"
+                     ToolTip.Tip="Numeric indexes shown and searched are the actual current draw/tex values in the grid below - not verified item names" />
           </DockPanel>
           <Button DockPanel.Dock="Bottom" Name="SaveComponentsButton" Content="Save components to selected slot"
                   Click="SaveComponentsButton_Click" IsEnabled="False" Margin="0,8,0,0" HorizontalAlignment="Left"
@@ -245,6 +254,74 @@
             <TextBlock Text="Notes" Foreground="Gray" FontSize="11" />
             <TextBox Name="VehicleNotesBox" AcceptsReturn="True" TextWrapping="Wrap" Height="180" Watermark="Mods, plans, anything you want to remember..." />
           </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- Story Mode Studio: real file-level save management (detect, backup,
+           restore, compare, verify). Character/stat/mission/inventory editing is
+           NOT implemented - GTA V's own save encryption and the PS4 save
+           container's per-console key are both unverified, so this panel says so
+           plainly instead of showing fake controls. See SaveContentInspector. -->
+      <Grid Grid.Column="2" Name="StoryModeStudioPage" IsVisible="False" ColumnDefinitions="380,10,*">
+        <Border Grid.Column="0" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="10">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="Story Mode saves" Classes="sectionHeader" Margin="0,0,0,6" />
+            <TextBlock DockPanel.Dock="Top"
+                       Text="Point this at a folder containing GTA V saves (a PC Profiles folder, or a PS4 'Back Up to USB' / homebrew export). This only reads file names, sizes and timestamps - never save content."
+                       Foreground="Gray" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <Button DockPanel.Dock="Right" Name="StoryModeBrowseButton" Content="Browse..." Click="StoryModeBrowseButton_Click" Margin="6,0,0,0" />
+              <TextBox Name="StoryModeSaveFolderBox" Watermark="e.g. /home/kali/ps4-saves" />
+            </DockPanel>
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+              <Button Name="StoryModeScanButton" Content="Scan folder" Click="StoryModeScanButton_Click" Margin="0,0,6,6" />
+              <TextBlock Name="StoryModeScanStatusLabel" Text="No folder scanned yet." Foreground="Gray" FontSize="11" VerticalAlignment="Center" Margin="4,0,0,0" />
+            </WrapPanel>
+
+            <TextBlock DockPanel.Dock="Top" Text="Detected saves" Classes="sectionHeader" FontSize="13" Margin="0,4,0,4" />
+            <ListBox Name="StoryModeSaveListBox" Height="180" DockPanel.Dock="Top" SelectionChanged="StoryModeSaveListBox_SelectionChanged" Margin="0,0,0,10" />
+
+            <TextBlock DockPanel.Dock="Top" Text="Backups (local, on this PC)" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
+            <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+              <Button Name="StoryModeRestoreBackupButton" Content="Restore selected backup..." Click="StoryModeRestoreBackupButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+            </WrapPanel>
+            <ListBox Name="StoryModeBackupListBox" SelectionChanged="StoryModeBackupListBox_SelectionChanged" />
+          </DockPanel>
+        </Border>
+
+        <Border Grid.Column="2" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="10">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="Selected save" Classes="sectionHeader" Margin="0,0,0,6" />
+            <TextBlock DockPanel.Dock="Top" Name="StoryModeSelectedSaveLabel" Text="No save selected."
+                       Foreground="Gray" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+              <Button Name="StoryModeBackupNowButton" Content="Backup now" Click="StoryModeBackupNowButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+              <Button Name="StoryModeVerifyButton" Content="Verify integrity (SHA-256)" Click="StoryModeVerifyButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+              <Button Name="StoryModeCompareButton" Content="Compare with file..." Click="StoryModeCompareButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+            </WrapPanel>
+            <Border DockPanel.Dock="Top" BorderBrush="Gray" BorderThickness="1" CornerRadius="3" Padding="8" Margin="0,0,0,14">
+              <TextBlock Name="StoryModeActionResultLabel" Text="No action run yet." TextWrapping="Wrap" FontFamily="monospace" FontSize="11" />
+            </Border>
+
+            <TextBlock DockPanel.Dock="Top" Text="Character &amp; progression editing" Classes="sectionHeader" Margin="0,0,0,6" />
+            <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource EnkishCrimson}" BorderThickness="1" CornerRadius="4" Padding="12">
+              <StackPanel Spacing="8">
+                <TextBlock Name="StoryModeBlockerLabel" Text="" TextWrapping="Wrap" FontSize="12" Foreground="#CFCFCF" />
+                <WrapPanel>
+                  <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Michael — locked" FontSize="11" Foreground="Gray" /></Border>
+                  <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Franklin — locked" FontSize="11" Foreground="Gray" /></Border>
+                  <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Trevor — locked" FontSize="11" Foreground="Gray" /></Border>
+                  <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Cash — locked" FontSize="11" Foreground="Gray" /></Border>
+                  <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Stats &amp; skills — locked" FontSize="11" Foreground="Gray" /></Border>
+                  <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Mission progress — locked" FontSize="11" Foreground="Gray" /></Border>
+                  <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Inventory &amp; weapons — locked" FontSize="11" Foreground="Gray" /></Border>
+                  <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Vehicles &amp; properties — locked" FontSize="11" Foreground="Gray" /></Border>
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+          </DockPanel>
         </Border>
       </Grid>
     </Grid>
