@@ -12,9 +12,12 @@ namespace AriseOutfitRtm.Core.StoryMode
     /// THIRD_PARTY_LICENSES/NOTICE-StoryMode-SaveFormat.txt. So money, the
     /// seven per-character ability stats, the story missions (completion,
     /// order, the 100% checklist and FL_CO_ stats they update), the 100%
-    /// checklist directly, and every catalogued weapon/ammo/attachment/tint
-    /// for all three protagonists are now genuinely readable/writable
-    /// (<see cref="GtaVPs4SaveDocument"/>).
+    /// checklist directly, every catalogued weapon/ammo/attachment/tint for
+    /// all three protagonists, the six safehouse garages' twelve parking
+    /// spaces (vehicle, paint, plate, window tint, wheels/upgrades where the
+    /// car's own kit layout is known), the nine hangar/dock/helipad vehicle
+    /// slots, and the fifteen ownable businesses are now genuinely
+    /// readable/writable (<see cref="GtaVPs4SaveDocument"/>).
     ///
     /// What is still NOT solved, and why:
     ///  - The PS4 console's OWN save-container wrapper (its per-console/account
@@ -23,10 +26,15 @@ namespace AriseOutfitRtm.Core.StoryMode
     ///    a save that has already had that layer removed (e.g. via Apollo Save
     ///    Tool or Save Mounter on your own jailbroken PS4) - it does not invent
     ///    that key either.
-    ///  - Strangers and Freaks missions and vehicles/properties are not
-    ///    implemented yet: they need a further port of the RAGE PSO tree
-    ///    walker than this round covered, not a missing key. That is an
-    ///    engineering gap, tracked honestly below, not a cryptographic one.
+    ///  - Strangers and Freaks missions are not implemented yet: that needs a
+    ///    further port of the RAGE PSO tree walker than this round covered,
+    ///    not a missing key. That is an engineering gap, tracked honestly
+    ///    below, not a cryptographic one.
+    ///  - A vehicle's named body parts (spoilers, bumpers, ...), liveries,
+    ///    suspension and horn need a ~700 KB per-model data table the source
+    ///    project ships that this project has not ported (see VehicleData.cs);
+    ///    engine/brakes/gearbox/armour upgrades still work from the positions
+    ///    most mod kits share.
     /// </summary>
     public sealed class SaveContentInspection
     {
@@ -39,20 +47,26 @@ namespace AriseOutfitRtm.Core.StoryMode
         /// <summary>True: every catalogued weapon's ownership, ammo, attachments and tint are implemented and tested.</summary>
         public bool WeaponEditingSupported => true;
 
-        /// <summary>Still not implemented: Strangers and Freaks, vehicles/properties.</summary>
+        /// <summary>True: the safehouse garages, hangar/dock/helipad vehicle slots and business ownership are
+        /// implemented and tested (per-model body parts/liveries/suspension/horn are not - see the class doc comment).</summary>
+        public bool VehicleAndPropertyEditingSupported => true;
+
+        /// <summary>Still not implemented: Strangers and Freaks.</summary>
         public bool FullProgressionEditingSupported => false;
 
         public string BlockerReason { get; init; } =
             "Money, the seven per-character ability stats (stamina, shooting, strength, stealth, " +
             "flying, driving, lung capacity), the story missions (completion, order, the matching " +
-            "FL_CO_ stat), the 100% checklist, and every catalogued weapon (ownership, ammo, " +
-            "attachments, tint) for all three protagonists are implemented and tested below, using " +
-            "a verified AES key and block layout for GTA V's PS3/PS4 save content (see " +
-            "THIRD_PARTY_LICENSES). Those editors need a save that has already had the PS4 console's " +
-            "own save-container wrapper removed (its per-console/account key is still not public) - " +
-            "e.g. via Apollo Save Tool or Save Mounter on your own jailbroken PS4. Strangers and " +
-            "Freaks missions and vehicles/properties are not implemented yet - that needs a further " +
-            "save-structure port, not a missing key, and is the next step.";
+            "FL_CO_ stat), the 100% checklist, every catalogued weapon (ownership, ammo, attachments, " +
+            "tint), the six safehouse garages, the hangar/dock/helipad vehicle slots, and the fifteen " +
+            "ownable businesses are implemented and tested below, using a verified AES key and block " +
+            "layout for GTA V's PS3/PS4 save content (see THIRD_PARTY_LICENSES). Those editors need a " +
+            "save that has already had the PS4 console's own save-container wrapper removed (its " +
+            "per-console/account key is still not public) - e.g. via Apollo Save Tool or Save Mounter " +
+            "on your own jailbroken PS4. Strangers and Freaks missions are not implemented yet - that " +
+            "needs a further save-structure port, not a missing key, and is the next step. A vehicle's " +
+            "named body parts, liveries, suspension and horn need a large per-model data table this " +
+            "project has not ported yet; its paint, plate, window tint and basic upgrades work without it.";
 
         public SaveKind Kind { get; init; }
     }

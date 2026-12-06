@@ -410,9 +410,73 @@
               <TextBox Name="StoryModeAmmoBox" Watermark="New ammo amount" IsEnabled="False" />
             </DockPanel>
 
+            <TextBlock DockPanel.Dock="Top" Text="Safehouse garages (verified-editable)" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <TextBlock DockPanel.Dock="Left" Text="Parking space:" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12" />
+              <ComboBox Name="StoryModeGarageCombo" HorizontalAlignment="Stretch" IsEnabled="False"
+                        SelectionChanged="StoryModeGarageCombo_SelectionChanged" />
+            </DockPanel>
+            <TextBlock DockPanel.Dock="Top" Name="StoryModeGarageStatusLabel" Text="—" FontSize="12" Margin="0,0,0,6" />
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <TextBlock DockPanel.Dock="Left" Text="Vehicle:" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12" />
+              <ComboBox Name="StoryModeGarageColourCombo" DockPanel.Dock="Right" Width="150" IsEnabled="False" />
+              <TextBlock DockPanel.Dock="Right" Text="Colour:" VerticalAlignment="Center" Margin="6,0,6,0" FontSize="12" />
+              <ComboBox Name="StoryModeGarageVehicleCombo" HorizontalAlignment="Stretch" IsEnabled="False" />
+            </DockPanel>
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <Button Name="StoryModeGaragePlaceButton" Content="Park this vehicle" IsEnabled="False"
+                      Click="StoryModeGaragePlaceButton_Click" Margin="0,0,6,6" />
+              <Button Name="StoryModeGarageClearButton" Content="Empty this space" IsEnabled="False"
+                      Click="StoryModeGarageClearButton_Click" Margin="0,0,6,6" />
+            </WrapPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+              <TextBlock DockPanel.Dock="Left" Text="Window tint:" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12" />
+              <Button DockPanel.Dock="Right" Name="StoryModeGarageTintButton" Content="Apply tint" IsEnabled="False"
+                      Click="StoryModeGarageTintButton_Click" Margin="6,0,0,0" />
+              <ComboBox Name="StoryModeGarageTintCombo" HorizontalAlignment="Stretch" IsEnabled="False" />
+            </DockPanel>
+
+            <TextBlock DockPanel.Dock="Top" Text="Hangars, docks &amp; helipads (verified-editable)" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <TextBlock DockPanel.Dock="Left" Text="Slot:" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12" />
+              <ComboBox Name="StoryModePropertyVehicleSlotCombo" HorizontalAlignment="Stretch" IsEnabled="False"
+                        SelectionChanged="StoryModePropertyVehicleSlotCombo_SelectionChanged" />
+            </DockPanel>
+            <TextBlock DockPanel.Dock="Top" Name="StoryModePropertyVehicleStatusLabel" Text="—" FontSize="12" Margin="0,0,0,6" />
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <TextBlock DockPanel.Dock="Left" Text="Vehicle:" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12" />
+              <ComboBox Name="StoryModePropertyVehicleColourCombo" DockPanel.Dock="Right" Width="150" IsEnabled="False" />
+              <TextBlock DockPanel.Dock="Right" Text="Colour:" VerticalAlignment="Center" Margin="6,0,6,0" FontSize="12" />
+              <ComboBox Name="StoryModePropertyVehicleCombo" HorizontalAlignment="Stretch" IsEnabled="False" />
+            </DockPanel>
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+              <Button Name="StoryModePropertyVehiclePlaceButton" Content="Store this vehicle" IsEnabled="False"
+                      Click="StoryModePropertyVehiclePlaceButton_Click" Margin="0,0,6,6" />
+              <Button Name="StoryModePropertyVehicleClearButton" Content="Empty this slot" IsEnabled="False"
+                      Click="StoryModePropertyVehicleClearButton_Click" Margin="0,0,6,6" />
+            </WrapPanel>
+
+            <TextBlock DockPanel.Dock="Top" Text="Businesses (verified-editable)" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <TextBlock DockPanel.Dock="Left" Text="Business:" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12" />
+              <ComboBox Name="StoryModePropertyCombo" HorizontalAlignment="Stretch" IsEnabled="False"
+                        SelectionChanged="StoryModePropertyCombo_SelectionChanged" />
+            </DockPanel>
+            <TextBlock DockPanel.Dock="Top" Name="StoryModePropertyStatusLabel" Text="—" FontSize="12" Margin="0,0,0,6" />
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+              <TextBlock DockPanel.Dock="Left" Text="Owner:" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12" />
+              <Button DockPanel.Dock="Right" Name="StoryModePropertyApplyOwnerButton" Content="Apply" IsEnabled="False"
+                      Click="StoryModePropertyApplyOwnerButton_Click" Margin="6,0,0,0" />
+              <ComboBox Name="StoryModePropertyOwnerCombo" HorizontalAlignment="Stretch" IsEnabled="False">
+                <ComboBoxItem Content="Nobody" />
+                <ComboBoxItem Content="Michael" />
+                <ComboBoxItem Content="Franklin" />
+                <ComboBoxItem Content="Trevor" />
+              </ComboBox>
+            </DockPanel>
+
             <WrapPanel DockPanel.Dock="Top">
               <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Strangers &amp; Freaks — locked" FontSize="11" Foreground="Gray" /></Border>
-              <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Vehicles &amp; properties — locked" FontSize="11" Foreground="Gray" /></Border>
             </WrapPanel>
           </DockPanel>
         </Border>

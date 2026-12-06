@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace AriseOutfitRtm.Core.StoryMode.SaveFormat
@@ -56,6 +57,21 @@ namespace AriseOutfitRtm.Core.StoryMode.SaveFormat
 
         /// <summary>Every catalogued weapon for every character, owned or not.</summary>
         public WeaponInventory Weapons => weapons ??= WeaponStore.Load(Pso);
+
+        private IReadOnlyList<GarageSlot>? garageSlots;
+
+        /// <summary>The six safehouse garages' twelve parking spaces.</summary>
+        public IReadOnlyList<GarageSlot> GarageSlots => garageSlots ??= Garages.Load(Pso);
+
+        private IReadOnlyList<PropertyVehicleSlot>? propertyVehicles;
+
+        /// <summary>The hangar, boat dock and helipad vehicle slots.</summary>
+        public IReadOnlyList<PropertyVehicleSlot> PropertyVehicles => propertyVehicles ??= PropertyVehicleSlot.Load(Pso);
+
+        private IReadOnlyList<Property>? properties;
+
+        /// <summary>The businesses the characters can own.</summary>
+        public IReadOnlyList<Property> Properties => properties ??= Property.Load(Pso);
 
         public string Title
         {

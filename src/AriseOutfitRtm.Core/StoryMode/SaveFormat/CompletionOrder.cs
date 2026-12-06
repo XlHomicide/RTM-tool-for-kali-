@@ -8,7 +8,7 @@ namespace AriseOutfitRtm.Core.StoryMode.SaveFormat
     /// Adapted from nikankad/GtaVEditor's Features/StrangersAndFreaks.cs (Apache-2.0, the
     /// internal "CompletionOrder" helper) - see THIRD_PARTY_LICENSES/NOTICE-StoryMode-SaveFormat.txt.
     /// This project does not yet port Strangers and Freaks itself; only the shared helper, needed by
-    /// <see cref="StoryMissions"/> and <see cref="PlayerStatus"/>.
+    /// <see cref="StoryMissions"/>, <see cref="Property"/> and <see cref="PropertyVehicleSlot"/>.
     /// </summary>
     internal static class CompletionOrder
     {

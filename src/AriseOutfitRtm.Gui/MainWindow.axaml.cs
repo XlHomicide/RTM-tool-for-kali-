@@ -1737,7 +1737,10 @@ namespace AriseOutfitRtm.Gui
                 RefreshStoryModeStatDisplay();
                 LoadStoryModeMissionList();
                 LoadStoryModeWeaponList();
-                Log($"Story Mode: loaded '{path}' for money/stats/mission/weapon editing.");
+                LoadStoryModeGarageList();
+                LoadStoryModePropertyVehicleList();
+                LoadStoryModePropertyList();
+                Log($"Story Mode: loaded '{path}' for money/stats/mission/weapon/vehicle/property editing.");
             }
             catch (Exception ex)
             {
@@ -1746,6 +1749,9 @@ namespace AriseOutfitRtm.Gui
                 StoryModeEditableStatusLabel.Foreground = Brushes.OrangeRed;
                 LoadStoryModeMissionList();
                 LoadStoryModeWeaponList();
+                LoadStoryModeGarageList();
+                LoadStoryModePropertyVehicleList();
+                LoadStoryModePropertyList();
                 Log("Story Mode editable-load error: " + ex.Message);
             }
         }
@@ -2172,6 +2178,413 @@ namespace AriseOutfitRtm.Gui
             {
                 StoryModeActionResultLabel.Text = "Apply ammo failed: " + ex.Message;
                 Log("Story Mode apply-ammo error: " + ex.Message);
+            }
+        }
+
+        // ---- Story Mode Studio: safehouse garages editor ------------------------
+        // Reads and writes the save's real GARAGES (parked vehicles, paint, plate,
+        // window tint) via GarageSlot/VehicleLook (AriseOutfitRtm.Core.StoryMode.SaveFormat).
+
+        private void LoadStoryModeGarageList()
+        {
+            StoryModeGarageCombo.Items.Clear();
+            StoryModeGarageCombo.IsEnabled = false;
+            StoryModeGarageVehicleCombo.Items.Clear();
+            StoryModeGarageVehicleCombo.IsEnabled = false;
+            StoryModeGarageColourCombo.Items.Clear();
+            StoryModeGarageColourCombo.IsEnabled = false;
+            StoryModeGarageTintCombo.Items.Clear();
+            StoryModeGarageTintCombo.IsEnabled = false;
+            RefreshStoryModeGarageStatus();
+
+            if (storyModeEditableDocument == null)
+                return;
+            try
+            {
+                foreach (GarageSlot s in storyModeEditableDocument.GarageSlots)
+                    StoryModeGarageCombo.Items.Add(GarageComboText(s));
+                foreach (VehicleModel v in VehicleCatalog.RoadVehicles)
+                    StoryModeGarageVehicleCombo.Items.Add($"{v.Name} ({v.Class})");
+                foreach (VehicleColour c in VehicleColour.All)
+                    StoryModeGarageColourCombo.Items.Add(c.Name);
+                foreach (LookOption t in VehicleLook.WindowTints)
+                    StoryModeGarageTintCombo.Items.Add(t.Name);
+
+                StoryModeGarageCombo.IsEnabled = StoryModeGarageCombo.Items.Count > 0;
+                StoryModeGarageVehicleCombo.IsEnabled = true;
+                StoryModeGarageColourCombo.IsEnabled = true;
+                StoryModeGarageTintCombo.IsEnabled = true;
+                if (StoryModeGarageCombo.IsEnabled)
+                    StoryModeGarageCombo.SelectedIndex = 0;
+                if (StoryModeGarageVehicleCombo.Items.Count > 0)
+                    StoryModeGarageVehicleCombo.SelectedIndex = 0;
+                if (StoryModeGarageColourCombo.Items.Count > 0)
+                    StoryModeGarageColourCombo.SelectedIndex = 0;
+                if (StoryModeGarageTintCombo.Items.Count > 0)
+                    StoryModeGarageTintCombo.SelectedIndex = 0;
+                RefreshStoryModeGarageStatus();
+            }
+            catch (Exception ex)
+            {
+                StoryModeGarageStatusLabel.Text = "Garage data unavailable for this save: " + ex.Message;
+                Log("Story Mode garage-load error: " + ex.Message);
+            }
+        }
+
+        private static string GarageComboText(GarageSlot s) =>
+            $"{s.Garage} - space {s.Number}" + (s.IsEmpty ? "" : " [occupied]");
+
+        private GarageSlot? SelectedStoryModeGarageSlot()
+        {
+            int index = StoryModeGarageCombo.SelectedIndex;
+            IReadOnlyList<GarageSlot>? slots = storyModeEditableDocument?.GarageSlots;
+            return slots != null && index >= 0 && index < slots.Count ? slots[index] : null;
+        }
+
+        private VehicleModel? SelectedStoryModeGarageVehicle()
+        {
+            int index = StoryModeGarageVehicleCombo.SelectedIndex;
+            return index >= 0 && index < VehicleCatalog.RoadVehicles.Count ? VehicleCatalog.RoadVehicles[index] : null;
+        }
+
+        private VehicleColour? SelectedStoryModeGarageColour()
+        {
+            int index = StoryModeGarageColourCombo.SelectedIndex;
+            return index >= 0 && index < VehicleColour.All.Count ? VehicleColour.All[index] : null;
+        }
+
+        private void StoryModeGarageCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e) => RefreshStoryModeGarageStatus();
+
+        private void RefreshStoryModeGarageStatus()
+        {
+            GarageSlot? slot = SelectedStoryModeGarageSlot();
+            if (slot == null)
+            {
+                StoryModeGarageStatusLabel.Text = "—";
+                StoryModeGaragePlaceButton.IsEnabled = false;
+                StoryModeGarageClearButton.IsEnabled = false;
+                StoryModeGarageTintButton.IsEnabled = false;
+                return;
+            }
+            StoryModeGarageStatusLabel.Text = slot.IsEmpty
+                ? "Empty."
+                : $"{slot.VehicleName}, plate {slot.PlateText}, tint: {slot.CarLook.WindowTint}.";
+            StoryModeGaragePlaceButton.IsEnabled = slot.CanPlace;
+            StoryModeGarageClearButton.IsEnabled = !slot.IsEmpty;
+            StoryModeGarageTintButton.IsEnabled = !slot.IsEmpty;
+        }
+
+        /// <summary>Rebuilds the garage combo's text (to reflect [occupied] changes) while keeping the selection.</summary>
+        private void RefreshStoryModeGarageComboLabels()
+        {
+            IReadOnlyList<GarageSlot>? slots = storyModeEditableDocument?.GarageSlots;
+            if (slots == null)
+                return;
+            int selected = StoryModeGarageCombo.SelectedIndex;
+            StoryModeGarageCombo.Items.Clear();
+            foreach (GarageSlot s in slots)
+                StoryModeGarageCombo.Items.Add(GarageComboText(s));
+            StoryModeGarageCombo.SelectedIndex = selected >= 0 && selected < slots.Count ? selected : -1;
+        }
+
+        private void StoryModeGaragePlaceButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            GarageSlot? slot = SelectedStoryModeGarageSlot();
+            VehicleModel? vehicle = SelectedStoryModeGarageVehicle();
+            VehicleColour? colour = SelectedStoryModeGarageColour();
+            if (slot == null || vehicle == null || colour == null)
+                return;
+            try
+            {
+                slot.Place(vehicle, colour);
+                RefreshStoryModeGarageComboLabels();
+                RefreshStoryModeGarageStatus();
+                StoryModeActionResultLabel.Text =
+                    $"Applied (not yet exported): parked a {colour.Name} {vehicle.Name} in {slot.Garage}, space {slot.Number}.";
+                Log($"Story Mode: placed {vehicle.Model} in {slot.Garage}/{slot.Number} in memory.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Park vehicle failed: " + ex.Message;
+                Log("Story Mode garage-place error: " + ex.Message);
+            }
+        }
+
+        private void StoryModeGarageClearButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            GarageSlot? slot = SelectedStoryModeGarageSlot();
+            if (slot == null)
+                return;
+            try
+            {
+                slot.Clear();
+                RefreshStoryModeGarageComboLabels();
+                RefreshStoryModeGarageStatus();
+                StoryModeActionResultLabel.Text = $"Applied (not yet exported): emptied {slot.Garage}, space {slot.Number}.";
+                Log($"Story Mode: cleared {slot.Garage}/{slot.Number} in memory.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Empty space failed: " + ex.Message;
+                Log("Story Mode garage-clear error: " + ex.Message);
+            }
+        }
+
+        private void StoryModeGarageTintButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            GarageSlot? slot = SelectedStoryModeGarageSlot();
+            int tintIndex = StoryModeGarageTintCombo.SelectedIndex;
+            if (slot == null || tintIndex < 0 || tintIndex >= VehicleLook.WindowTints.Count)
+                return;
+            try
+            {
+                slot.CarLook.WindowTint = VehicleLook.WindowTints[tintIndex].Value;
+                RefreshStoryModeGarageStatus();
+                StoryModeActionResultLabel.Text =
+                    $"Applied (not yet exported): {slot.Garage} space {slot.Number}'s windows -> {VehicleLook.WindowTints[tintIndex].Name}.";
+                Log($"Story Mode: set window tint on {slot.Garage}/{slot.Number} in memory.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Apply tint failed: " + ex.Message;
+                Log("Story Mode garage-tint error: " + ex.Message);
+            }
+        }
+
+        // ---- Story Mode Studio: hangar/dock/helipad vehicles editor -------------
+        // Reads and writes the save's real hangar, boat dock and helipad vehicle
+        // slots via PropertyVehicleSlot (AriseOutfitRtm.Core.StoryMode.SaveFormat).
+
+        private void LoadStoryModePropertyVehicleList()
+        {
+            StoryModePropertyVehicleSlotCombo.Items.Clear();
+            StoryModePropertyVehicleSlotCombo.IsEnabled = false;
+            StoryModePropertyVehicleColourCombo.Items.Clear();
+            StoryModePropertyVehicleColourCombo.IsEnabled = false;
+            RefreshStoryModePropertyVehicleStatus();
+
+            if (storyModeEditableDocument == null)
+                return;
+            try
+            {
+                foreach (PropertyVehicleSlot s in storyModeEditableDocument.PropertyVehicles)
+                    StoryModePropertyVehicleSlotCombo.Items.Add(PropertyVehicleComboText(s));
+                foreach (VehicleColour c in VehicleColour.All)
+                    StoryModePropertyVehicleColourCombo.Items.Add(c.Name);
+
+                StoryModePropertyVehicleSlotCombo.IsEnabled = StoryModePropertyVehicleSlotCombo.Items.Count > 0;
+                StoryModePropertyVehicleColourCombo.IsEnabled = StoryModePropertyVehicleColourCombo.Items.Count > 0;
+                if (StoryModePropertyVehicleSlotCombo.IsEnabled)
+                    StoryModePropertyVehicleSlotCombo.SelectedIndex = 0;
+                if (StoryModePropertyVehicleColourCombo.IsEnabled)
+                    StoryModePropertyVehicleColourCombo.SelectedIndex = 0;
+                RefreshStoryModePropertyVehicleStatus();
+            }
+            catch (Exception ex)
+            {
+                StoryModePropertyVehicleStatusLabel.Text = "Hangar/dock/helipad data unavailable for this save: " + ex.Message;
+                Log("Story Mode property-vehicle-load error: " + ex.Message);
+            }
+        }
+
+        private static string PropertyVehicleComboText(PropertyVehicleSlot s) =>
+            $"{s.Location} ({s.Owner})" + (s.IsEmpty ? "" : " [stored]");
+
+        private PropertyVehicleSlot? SelectedStoryModePropertyVehicleSlot()
+        {
+            int index = StoryModePropertyVehicleSlotCombo.SelectedIndex;
+            IReadOnlyList<PropertyVehicleSlot>? slots = storyModeEditableDocument?.PropertyVehicles;
+            return slots != null && index >= 0 && index < slots.Count ? slots[index] : null;
+        }
+
+        private VehicleColour? SelectedStoryModePropertyVehicleColour()
+        {
+            int index = StoryModePropertyVehicleColourCombo.SelectedIndex;
+            return index >= 0 && index < VehicleColour.All.Count ? VehicleColour.All[index] : null;
+        }
+
+        private void StoryModePropertyVehicleSlotCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            PropertyVehicleSlot? slot = SelectedStoryModePropertyVehicleSlot();
+            StoryModePropertyVehicleCombo.Items.Clear();
+            if (slot != null)
+                foreach (VehicleModel v in VehicleCatalog.OfClass(slot.VehicleClass))
+                    StoryModePropertyVehicleCombo.Items.Add(v.Name);
+            StoryModePropertyVehicleCombo.IsEnabled = StoryModePropertyVehicleCombo.Items.Count > 0;
+            if (StoryModePropertyVehicleCombo.IsEnabled)
+                StoryModePropertyVehicleCombo.SelectedIndex = 0;
+            RefreshStoryModePropertyVehicleStatus();
+        }
+
+        private VehicleModel? SelectedStoryModePropertyVehicle()
+        {
+            PropertyVehicleSlot? slot = SelectedStoryModePropertyVehicleSlot();
+            int index = StoryModePropertyVehicleCombo.SelectedIndex;
+            if (slot == null)
+                return null;
+            IReadOnlyList<VehicleModel> options = VehicleCatalog.OfClass(slot.VehicleClass);
+            return index >= 0 && index < options.Count ? options[index] : null;
+        }
+
+        private void RefreshStoryModePropertyVehicleStatus()
+        {
+            PropertyVehicleSlot? slot = SelectedStoryModePropertyVehicleSlot();
+            if (slot == null)
+            {
+                StoryModePropertyVehicleStatusLabel.Text = "—";
+                StoryModePropertyVehiclePlaceButton.IsEnabled = false;
+                StoryModePropertyVehicleClearButton.IsEnabled = false;
+                return;
+            }
+            StoryModePropertyVehicleStatusLabel.Text = slot.IsEmpty ? "Empty." : slot.VehicleName;
+            StoryModePropertyVehiclePlaceButton.IsEnabled = true;
+            StoryModePropertyVehicleClearButton.IsEnabled = !slot.IsEmpty;
+        }
+
+        /// <summary>Rebuilds the slot combo's text (to reflect [stored] changes) while keeping the selection.</summary>
+        private void RefreshStoryModePropertyVehicleComboLabels()
+        {
+            IReadOnlyList<PropertyVehicleSlot>? slots = storyModeEditableDocument?.PropertyVehicles;
+            if (slots == null)
+                return;
+            int selected = StoryModePropertyVehicleSlotCombo.SelectedIndex;
+            StoryModePropertyVehicleSlotCombo.Items.Clear();
+            foreach (PropertyVehicleSlot s in slots)
+                StoryModePropertyVehicleSlotCombo.Items.Add(PropertyVehicleComboText(s));
+            StoryModePropertyVehicleSlotCombo.SelectedIndex = selected >= 0 && selected < slots.Count ? selected : -1;
+        }
+
+        private void StoryModePropertyVehiclePlaceButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            PropertyVehicleSlot? slot = SelectedStoryModePropertyVehicleSlot();
+            VehicleModel? vehicle = SelectedStoryModePropertyVehicle();
+            VehicleColour? colour = SelectedStoryModePropertyVehicleColour();
+            if (slot == null || vehicle == null || colour == null)
+                return;
+            try
+            {
+                slot.Place(vehicle, colour);
+                RefreshStoryModePropertyVehicleComboLabels();
+                RefreshStoryModePropertyVehicleStatus();
+                StoryModeActionResultLabel.Text = $"Applied (not yet exported): stored a {colour.Name} {vehicle.Name} at {slot.Location}.";
+                Log($"Story Mode: placed {vehicle.Model} at {slot.Location}/{slot.Owner} in memory.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Store vehicle failed: " + ex.Message;
+                Log("Story Mode property-vehicle-place error: " + ex.Message);
+            }
+        }
+
+        private void StoryModePropertyVehicleClearButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            PropertyVehicleSlot? slot = SelectedStoryModePropertyVehicleSlot();
+            if (slot == null)
+                return;
+            try
+            {
+                slot.Clear();
+                RefreshStoryModePropertyVehicleComboLabels();
+                RefreshStoryModePropertyVehicleStatus();
+                StoryModeActionResultLabel.Text = $"Applied (not yet exported): emptied {slot.Location} ({slot.Owner}).";
+                Log($"Story Mode: cleared {slot.Location}/{slot.Owner} in memory.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Empty slot failed: " + ex.Message;
+                Log("Story Mode property-vehicle-clear error: " + ex.Message);
+            }
+        }
+
+        // ---- Story Mode Studio: business ownership editor -----------------------
+        // Reads and writes the save's real business-ownership fields via Property
+        // (AriseOutfitRtm.Core.StoryMode.SaveFormat).
+
+        private void LoadStoryModePropertyList()
+        {
+            StoryModePropertyCombo.Items.Clear();
+            StoryModePropertyCombo.IsEnabled = false;
+            StoryModePropertyOwnerCombo.IsEnabled = false;
+            RefreshStoryModePropertyStatus();
+
+            if (storyModeEditableDocument == null)
+                return;
+            try
+            {
+                foreach (Property p in storyModeEditableDocument.Properties)
+                    StoryModePropertyCombo.Items.Add(PropertyComboText(p));
+                StoryModePropertyCombo.IsEnabled = StoryModePropertyCombo.Items.Count > 0;
+                StoryModePropertyOwnerCombo.IsEnabled = true;
+                if (StoryModePropertyCombo.IsEnabled)
+                    StoryModePropertyCombo.SelectedIndex = 0;
+                RefreshStoryModePropertyStatus();
+            }
+            catch (Exception ex)
+            {
+                StoryModePropertyStatusLabel.Text = "Business data unavailable for this save: " + ex.Message;
+                Log("Story Mode property-load error: " + ex.Message);
+            }
+        }
+
+        private static string PropertyComboText(Property p) =>
+            p.Name + (p.OwnerIndex is { } o ? $" [{StatCatalog.Characters[o]}]" : "");
+
+        private Property? SelectedStoryModeProperty()
+        {
+            int index = StoryModePropertyCombo.SelectedIndex;
+            IReadOnlyList<Property>? properties = storyModeEditableDocument?.Properties;
+            return properties != null && index >= 0 && index < properties.Count ? properties[index] : null;
+        }
+
+        private void StoryModePropertyCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e) => RefreshStoryModePropertyStatus();
+
+        private void RefreshStoryModePropertyStatus()
+        {
+            Property? p = SelectedStoryModeProperty();
+            if (p == null)
+            {
+                StoryModePropertyStatusLabel.Text = "—";
+                StoryModePropertyApplyOwnerButton.IsEnabled = false;
+                return;
+            }
+            StoryModePropertyStatusLabel.Text = $"{p.Kind}. Owner: " +
+                (p.OwnerIndex is { } o ? StatCatalog.Characters[o] : "nobody") + ".";
+            StoryModePropertyOwnerCombo.SelectedIndex = p.OwnerIndex is { } sel ? sel + 1 : 0;
+            StoryModePropertyApplyOwnerButton.IsEnabled = true;
+        }
+
+        /// <summary>Rebuilds the business combo's text (to reflect owner changes) while keeping the selection.</summary>
+        private void RefreshStoryModePropertyComboLabels()
+        {
+            IReadOnlyList<Property>? properties = storyModeEditableDocument?.Properties;
+            if (properties == null)
+                return;
+            int selected = StoryModePropertyCombo.SelectedIndex;
+            StoryModePropertyCombo.Items.Clear();
+            foreach (Property p in properties)
+                StoryModePropertyCombo.Items.Add(PropertyComboText(p));
+            StoryModePropertyCombo.SelectedIndex = selected >= 0 && selected < properties.Count ? selected : -1;
+        }
+
+        private void StoryModePropertyApplyOwnerButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            Property? p = SelectedStoryModeProperty();
+            if (p == null)
+                return;
+            int ownerSel = StoryModePropertyOwnerCombo.SelectedIndex;
+            try
+            {
+                p.OwnerIndex = ownerSel <= 0 ? null : ownerSel - 1;
+                RefreshStoryModePropertyComboLabels();
+                RefreshStoryModePropertyStatus();
+                StoryModeActionResultLabel.Text = $"Applied (not yet exported): {p.Name} -> " +
+                    (p.OwnerIndex is { } o ? $"bought by {StatCatalog.Characters[o]}." : "sold back.");
+                Log($"Story Mode: set {p.Name} owner to {p.OwnerIndex} in memory.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Apply owner failed: " + ex.Message;
+                Log("Story Mode property-owner error: " + ex.Message);
             }
         }
 

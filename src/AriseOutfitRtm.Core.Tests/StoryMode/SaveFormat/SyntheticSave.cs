@@ -131,14 +131,51 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
         private static readonly int CharacterWeaponsBytes = BaseTableBytes + DlcTableBytes;
         private static readonly int WeaponsRegionOffset = MissionsRegionLength;
         private static readonly int WeaponsRegionLength = 3 * CharacterWeaponsBytes;
-        public static readonly int ScriptDataRegionLength = WeaponsRegionOffset + WeaponsRegionLength;
+
+        // PROPERTIES: 15 known businesses (Owner/State/Time each) plus a shared "now" timestamp - both live
+        // inside g_savedGlobals (Properties.cs: CompletionOrder.ScriptData(pso)).
+        public const int PropertyEntrySize = 12, PropertyCount = 15;
+        private static readonly int PropertyListSize = PropertyCount * PropertyEntrySize;
+        private static readonly int PropertyDataOffset = WeaponsRegionOffset + WeaponsRegionLength;
+        private static readonly int PropertyDataSize = PropertyListSize + 4; // + Time field right after the list
+
+        // Hangar/boat dock/helipad vehicle slots: the first 9 (Properties.cs: PropertyVehicleSlot), also inside
+        // g_savedGlobals.
+        public const int PropVehicleEntrySize = 40, PropVehicleSlotCount = 9;
+        private static readonly int PropVehicleSlotsSize = PropVehicleSlotCount * PropVehicleEntrySize;
+        private static readonly int VehicleDataOffset = PropertyDataOffset + PropertyDataSize;
+
+        /// <summary>The true extent of g_savedGlobals (R3) this synthetic schema uses.</summary>
+        public static readonly int ScriptDataRegionLength = VehicleDataOffset + PropVehicleSlotsSize;
+
+        // GARAGES: 6 safehouse garages x 2 parking spaces (Garages.cs). This hangs directly off the PSO root
+        // (0x72194FCC), a sibling of g_savedGlobals, not inside it - so it is appended after g_savedGlobals in
+        // the same underlying byte region (both ultimately sit at the same PMAP root offset; see BuildPsoSchema).
+        public const int VehicleEntrySize = 110, GarageSlotCount = 2;
+        private const int LookOffset = 50, LookSize = 44, PlateOffset = 98, PlateLength = 8;
+        private static readonly int GarageEntrySize = 4 + GarageSlotCount * VehicleEntrySize; // id + 2 vehicle entries
+        private static readonly int GarageListSize = 6 * GarageEntrySize;
+        private static readonly int GarageRootOffset = ScriptDataRegionLength;
+
+        /// <summary>Total bytes of the flat region this synthetic schema places at the PMAP root offset: it is
+        /// shared, at the same base address, by R0 (the PSO root), the g_savedGlobals chain (R1/R2/R3) and the
+        /// garage root - each is a different named "view" (struct type) over overlapping parts of it.</summary>
+        public static readonly int TotalRegionLength = GarageRootOffset + GarageListSize;
+
+        // Safehouse garages known to Garages.cs, in the same order as GarageSlot's own Known table, so each
+        // garage entry's id below matches what Garages.Load() searches for.
+        private static readonly uint[] KnownGarageIds = { 360562957, 2175093583, 3774828611, 1066626361, 4019785634, 2393745202 };
 
         // Arbitrary, internally-consistent schema/struct type hashes - not real game hashes, just unique ids
         // this synthetic schema uses to cross-reference its own struct definitions.
         private const uint R0Hash = 0x10000001, R1Hash = 0x10000002, R2Hash = 0x10000003, R3Hash = 0x10000004,
             TableHash = 0x10000005, EntryHash = 0x10000006, FlowHash = 0x10000007, RecordHash = 0x10000008,
             CounterHash = 0x10000009, WeaponsHash = 0x1000000A, CharacterHash = 0x1000000B,
-            BaseWeaponTableHash = 0x1000000C, DlcWeaponTableHash = 0x1000000D;
+            BaseWeaponTableHash = 0x1000000C, DlcWeaponTableHash = 0x1000000D, PropertyDataHash = 0x1000000E,
+            PropertyListHash = 0x1000000F, PropertyEntryHash = 0x10000010, VehicleDataHash = 0x10000011,
+            PropVehicleSlotsHash = 0x10000012, PropVehicleEntryHash = 0x10000013, GarageRootHash = 0x10000014,
+            GarageListHash = 0x10000015, GarageEntryHash = 0x10000016, GarageSlotsHash = 0x10000017,
+            VehicleEntryHash = 0x10000018, LookHash = 0x10000019;
 
         // Field name hashes StoryMissions.cs / Checklist.cs look for; must match those exactly.
         private const uint G1 = 0x4B041FD7, G2 = 0x77714C97, G3 = 0x412DDFE6; // CompletionOrder.ScriptDataPath
@@ -150,6 +187,33 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
         private static readonly uint WeaponsField = GtaHash.JoaatExactCase("WEAPONS"); // WeaponStore.cs: pso.FindStruct("WEAPONS")
         private const uint Slot0WeaponField = 0x6DBFBC23, Slot1WeaponField = 0x7866D171; // WeaponStore.cs
 
+        // Properties.cs field name hashes.
+        private const uint PropertyDataField = 0x38301D26, PropertyListField = 0xD6B3AB33, PropertyOwner = 0xBE27B286,
+            PropertyState = 0xAD21F043, PropertyTime = 0x9EECB4A5;
+        private const uint VehicleDataField = 0x943A0A56, PropVehicleSlotsField = 0xC3630453;
+        private const uint PropVehicleModel = 0x102CF7E5, PropVehiclePrimary = 0xC47A9511, PropVehicleSecondary = 0xF2CB71B2,
+            PropVehiclePearl = 0x5C531690, PropVehicleWheels = 0x8EBD7B64, PropVehicleSmokeR = 0x5953387A,
+            PropVehicleSmokeG = 0x419A88F1, PropVehicleSmokeB = 0xB04B6651, PropVehicleLivery = 0x2D1E0949,
+            PropVehicleFlags = 0x58DC0971;
+
+        // The 15 business field names Properties.cs looks up by exact-case hash.
+        private static readonly string[] PropertyFieldNames =
+        {
+            "PROPERTY_TOWING_IMPOUND", "PROPERTY_TAXI_LOT", "PROPERTY_ARMS_TRAFFICKING", "PROPERTY_SONAR_COLLECTIONS",
+            "PROPERTY_CAR_MOD_SHOP", "PROPERTY_CINEMA_VINEWOOD", "PROPERTY_CINEMA_DOWNTOWN", "PROPERTY_CINEMA_MORNINGWOOD",
+            "PROPERTY_GOLF_CLUB", "PROPERTY_CAR_SCRAP_YARD", "PROPERTY_WEED_SHOP", "PROPERTY_BAR_TEQUILALA",
+            "PROPERTY_BAR_PITCHERS", "PROPERTY_BAR_HEN_HOUSE", "PROPERTY_BAR_HOOKIES",
+        };
+
+        // Garages.cs field name hashes (vehicle entry + look).
+        private const uint GarageRootField = 0x72194FCC, GarageList = 0x58DAF7C3, GarageSlots = 0x26533C8A;
+        private const uint VPosX = 0xDC34682B, VPosY = 0x5D62EA92, VPosZ = 0x48A1C110, VModel = 0x55F7497A, VDirX = 0x084DB6A8,
+            VDirY = 0xE86E76CE, VHealth1 = 0x4C2AA15F, VHealth2 = 0xA8F45122, VInUse = 0x6531DDC5, VInUse2 = 0x23D3A43F,
+            VCount = 0x168E3FEC, VUnknown2EFC = 0x2EFCB9E1, VUnknownFB04 = 0xFB0454C0, VLook = 0xCFF74A31;
+        private const uint LPrimary = 0x143A8221, LSecondary = 0x88466A37, LPearl = 0x7EEF5789, LWheels = 0x6BE0316B,
+            LSmokeR = 0xE3114EBD, LSmokeG = 0xF822F8D8, LSmokeB = 0x90BCAA11, LE2E8 = 0xE2E82803, LA2E9 = 0xA2E90C68,
+            L87A3 = 0x87A334CC, LTint = 0x8EA846D0;
+
         /// <summary>
         /// Builds the raw bytes of the "script save data" (g_savedGlobals) region this project's
         /// StoryMissions/Checklist code reads: 3 checklist entries (unused), 100 unplayed mission
@@ -159,7 +223,7 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
         /// </summary>
         private static byte[] BuildScriptDataRegion()
         {
-            byte[] region = new byte[ScriptDataRegionLength];
+            byte[] region = new byte[TotalRegionLength];
 
             // 3 checklist entries: label text, weight 1.0, completed=0, category=1 (Missions).
             string[] labels = ["M_ARM1", "M_ARM2", "M_ARM3"];
@@ -191,7 +255,78 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
             WriteWeaponSlot(region, WeaponsRegionOffset + 0 * CharacterWeaponsBytes, 8, "WEAPON_PISTOL", 250); // Michael, base
             WriteWeaponSlot(region, WeaponsRegionOffset + 1 * CharacterWeaponsBytes + BaseTableBytes, 1, "WEAPON_SNSPISTOL", 12); // Franklin, DLC
 
+            // PROPERTIES: Towing Impound already bought by Franklin (its usual owner); everything else unowned.
+            for (int i = 0; i < PropertyCount; i++)
+            {
+                int at = PropertyDataOffset + i * PropertyEntrySize;
+                bool owned = i == 0;
+                BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(at), owned ? 1 : Property.NotOwned); // Owner
+                BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(at + 4), owned ? 5 : 0); // State
+                BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(at + 8), owned ? 12345 : 0); // Time
+            }
+            BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(PropertyDataOffset + PropertyListSize), 99999); // "now"
+
+            // Hangar/dock/helipad: Trevor's Sandy Shores hangar (slot 2) already holds a Cuban 800; the rest are empty.
+            for (int i = 0; i < PropVehicleSlotCount; i++)
+            {
+                int at = VehicleDataOffset + i * PropVehicleEntrySize;
+                if (i != 2)
+                    continue;
+                BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(at), unchecked((int)GtaHash.Joaat("cuban800"))); // Model
+                BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(at + 4), 4); // Primary
+                BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(at + 8), 4); // Secondary
+                BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(at + 12), 4); // Pearl
+                BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(at + 16), 156); // Wheels
+                BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(at + 20), 255); // SmokeR
+                BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(at + 24), 255); // SmokeG
+                BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(at + 28), 255); // SmokeB
+                BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(at + 32), -1); // Livery
+                BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(at + 36), 4194304); // Flags
+            }
+
+            // GARAGES: Michael's Rockford Hills garage, slot 1, already holds a Truffade Adder; everything else empty.
+            for (int g = 0; g < KnownGarageIds.Length; g++)
+            {
+                int garageAt = GarageRootOffset + g * GarageEntrySize;
+                BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(garageAt), unchecked((int)KnownGarageIds[g])); // id
+                for (int s = 0; s < GarageSlotCount; s++)
+                {
+                    int vehicleAt = garageAt + 4 + s * VehicleEntrySize;
+                    bool occupied = g == 0 && s == 0;
+                    WriteVehicleEntry(region, vehicleAt, occupied);
+                }
+            }
+
             return region;
+        }
+
+        private static void WriteVehicleEntry(byte[] region, int at, bool occupied)
+        {
+            if (occupied)
+            {
+                BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(at + 20), unchecked((int)GtaHash.Joaat("adder"))); // Model
+                BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(at + 24), 1000); // Health1
+                BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(at + 28), 1000); // Health2
+                region[at + 32] = 1; // InUse
+                region[at + 33] = 1; // InUse2
+                BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(at + 38), -1); // Unknown2EFC
+                System.Text.Encoding.ASCII.GetBytes("12ABC345").CopyTo(region, at + PlateOffset);
+            }
+            BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(at + 42), -1); // UnknownFB04 (set even when cleared/empty)
+
+            int lookAt = at + LookOffset;
+            region[lookAt + 40] = 255; // window tint: factory/stock, in every slot
+            BinaryPrimitives.WriteUInt16BigEndian(region.AsSpan(lookAt + 42), 65535); // mod kit: none, in every slot
+            if (occupied)
+            {
+                region[lookAt + 27] = 4; // Primary
+                region[lookAt + 28] = 4; // Secondary
+                region[lookAt + 29] = 4; // Pearl
+                region[lookAt + 30] = 156; // Wheels (colour)
+                region[lookAt + 33] = 255; region[lookAt + 34] = 255; region[lookAt + 35] = 255; // tyre smoke
+                region[lookAt + 36] = 255; // free byte Place() also sets
+                region[lookAt + 41] = 7; // wheel type: Super
+            }
         }
 
         private static void WriteWeaponSlot(byte[] region, int tableOffset, int slot, string weaponId, int ammo)
@@ -250,18 +385,22 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
             BinaryPrimitives.WriteUInt32BigEndian(pmap.AsSpan(8), R0Hash);
             BinaryPrimitives.WriteInt32BigEndian(pmap.AsSpan(12), scriptDataBase + SaveBlock.HeaderSize);
             BinaryPrimitives.WriteInt32BigEndian(pmap.AsSpan(16), 0); // unused
-            BinaryPrimitives.WriteInt32BigEndian(pmap.AsSpan(20), ScriptDataRegionLength);
+            BinaryPrimitives.WriteInt32BigEndian(pmap.AsSpan(20), TotalRegionLength);
 
             (uint Hash, byte[] Body)[] structs =
             [
-                (R0Hash, EncodeStructBody(4, EncodeSchemaField(G1, PsoType.Structure, 0, 0, R1Hash))),
+                (R0Hash, EncodeStructBody(4,
+                    EncodeSchemaField(G1, PsoType.Structure, 0, 0, R1Hash),
+                    EncodeSchemaField(GarageRootField, PsoType.Structure, 0, GarageRootOffset, GarageRootHash))),
                 (R1Hash, EncodeStructBody(4, EncodeSchemaField(G2, PsoType.Structure, 0, 0, R2Hash))),
                 (R2Hash, EncodeStructBody(4, EncodeSchemaField(G3, PsoType.Structure, 0, 0, R3Hash))),
                 (R3Hash, EncodeStructBody(ScriptDataRegionLength,
                     EncodeSchemaField(TableField, PsoType.Structure, 0, TableRegionOffset, TableHash),
                     EncodeSchemaField(FlowField, PsoType.Structure, 0, FlowRegionOffset, FlowHash),
                     EncodeSchemaField(CounterStructField, PsoType.Structure, 0, CounterRegionOffset, CounterHash),
-                    EncodeSchemaField(WeaponsField, PsoType.Structure, 0, WeaponsRegionOffset, WeaponsHash))),
+                    EncodeSchemaField(WeaponsField, PsoType.Structure, 0, WeaponsRegionOffset, WeaponsHash),
+                    EncodeSchemaField(PropertyDataField, PsoType.Structure, 0, PropertyDataOffset, PropertyDataHash),
+                    EncodeSchemaField(VehicleDataField, PsoType.Structure, 0, VehicleDataOffset, VehicleDataHash))),
                 (TableHash, EncodeStructBody(ChecklistEntryCount * ChecklistEntryStride, Enumerable.Range(0, ChecklistEntryCount)
                     .Select(i => EncodeSchemaField((uint)(0xAAAA0000 + i), PsoType.Structure, 0, i * ChecklistEntryStride, EntryHash))
                     .ToArray())),
@@ -291,6 +430,73 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
                     EncodeSchemaField(0xCCCC1001, PsoType.Structure, 0, BaseTableBytes, DlcWeaponTableHash))),
                 (BaseWeaponTableHash, EncodeStructBody(BaseTableBytes, BuildWeaponTableFields(BaseWeaponSlots))),
                 (DlcWeaponTableHash, EncodeStructBody(DlcTableBytes, BuildWeaponTableFields(DlcWeaponSlots))),
+
+                (PropertyDataHash, EncodeStructBody(PropertyDataSize,
+                    EncodeSchemaField(PropertyListField, PsoType.Structure, 0, 0, PropertyListHash),
+                    EncodeSchemaField(PropertyTime, PsoType.SInt, 0, PropertyListSize, 0))),
+                (PropertyListHash, EncodeStructBody(PropertyListSize, Enumerable.Range(0, PropertyCount)
+                    .Select(i => EncodeSchemaField(GtaHash.JoaatExactCase(PropertyFieldNames[i]), PsoType.Structure, 0,
+                        i * PropertyEntrySize, PropertyEntryHash))
+                    .ToArray())),
+                (PropertyEntryHash, EncodeStructBody(PropertyEntrySize,
+                    EncodeSchemaField(PropertyOwner, PsoType.SInt, 0, 0, 0),
+                    EncodeSchemaField(PropertyState, PsoType.SInt, 0, 4, 0),
+                    EncodeSchemaField(PropertyTime, PsoType.SInt, 0, 8, 0))),
+
+                (VehicleDataHash, EncodeStructBody(PropVehicleSlotsSize,
+                    EncodeSchemaField(PropVehicleSlotsField, PsoType.Structure, 0, 0, PropVehicleSlotsHash))),
+                (PropVehicleSlotsHash, EncodeStructBody(PropVehicleSlotsSize, Enumerable.Range(0, PropVehicleSlotCount)
+                    .Select(i => EncodeSchemaField((uint)(0xE0000000 + i), PsoType.Structure, 0, i * PropVehicleEntrySize, PropVehicleEntryHash))
+                    .ToArray())),
+                (PropVehicleEntryHash, EncodeStructBody(PropVehicleEntrySize,
+                    EncodeSchemaField(PropVehicleModel, PsoType.SInt, 0, 0, 0),
+                    EncodeSchemaField(PropVehiclePrimary, PsoType.SInt, 0, 4, 0),
+                    EncodeSchemaField(PropVehicleSecondary, PsoType.SInt, 0, 8, 0),
+                    EncodeSchemaField(PropVehiclePearl, PsoType.SInt, 0, 12, 0),
+                    EncodeSchemaField(PropVehicleWheels, PsoType.SInt, 0, 16, 0),
+                    EncodeSchemaField(PropVehicleSmokeR, PsoType.SInt, 0, 20, 0),
+                    EncodeSchemaField(PropVehicleSmokeG, PsoType.SInt, 0, 24, 0),
+                    EncodeSchemaField(PropVehicleSmokeB, PsoType.SInt, 0, 28, 0),
+                    EncodeSchemaField(PropVehicleLivery, PsoType.SInt, 0, 32, 0),
+                    EncodeSchemaField(PropVehicleFlags, PsoType.SInt, 0, 36, 0))),
+
+                (GarageRootHash, EncodeStructBody(GarageListSize, EncodeSchemaField(GarageList, PsoType.Structure, 0, 0, GarageListHash))),
+                (GarageListHash, EncodeStructBody(GarageListSize, Enumerable.Range(0, KnownGarageIds.Length)
+                    .Select(i => EncodeSchemaField((uint)(0xE1000000 + i), PsoType.Structure, 0, i * GarageEntrySize, GarageEntryHash))
+                    .ToArray())),
+                (GarageEntryHash, EncodeStructBody(GarageEntrySize,
+                    EncodeSchemaField(0xE2000000, PsoType.SInt, 0, 0, 0),
+                    EncodeSchemaField(GarageSlots, PsoType.Structure, 0, 4, GarageSlotsHash))),
+                (GarageSlotsHash, EncodeStructBody(GarageSlotCount * VehicleEntrySize,
+                    EncodeSchemaField(0xE3000000, PsoType.Structure, 0, 0, VehicleEntryHash),
+                    EncodeSchemaField(0xE3000001, PsoType.Structure, 0, VehicleEntrySize, VehicleEntryHash))),
+                (VehicleEntryHash, EncodeStructBody(VehicleEntrySize,
+                    EncodeSchemaField(VPosX, PsoType.Float, 0, 0, 0),
+                    EncodeSchemaField(VPosY, PsoType.Float, 0, 4, 0),
+                    EncodeSchemaField(VPosZ, PsoType.Float, 0, 8, 0),
+                    EncodeSchemaField(VDirX, PsoType.SInt, 0, 12, 0),
+                    EncodeSchemaField(VDirY, PsoType.SInt, 0, 16, 0),
+                    EncodeSchemaField(VModel, PsoType.SInt, 0, 20, 0),
+                    EncodeSchemaField(VHealth1, PsoType.SInt, 0, 24, 0),
+                    EncodeSchemaField(VHealth2, PsoType.SInt, 0, 28, 0),
+                    EncodeSchemaField(VInUse, PsoType.Bool, 0, 32, 0),
+                    EncodeSchemaField(VInUse2, PsoType.Bool, 0, 33, 0),
+                    EncodeSchemaField(VCount, PsoType.SInt, 0, 34, 0),
+                    EncodeSchemaField(VUnknown2EFC, PsoType.SInt, 0, 38, 0),
+                    EncodeSchemaField(VUnknownFB04, PsoType.SInt, 0, 42, 0),
+                    EncodeSchemaField(VLook, PsoType.Structure, 0, LookOffset, LookHash))),
+                (LookHash, EncodeStructBody(LookSize,
+                    EncodeSchemaField(LPrimary, PsoType.UByte, 0, 27, 0),
+                    EncodeSchemaField(LSecondary, PsoType.UByte, 0, 28, 0),
+                    EncodeSchemaField(LPearl, PsoType.UByte, 0, 29, 0),
+                    EncodeSchemaField(LWheels, PsoType.UByte, 0, 30, 0),
+                    EncodeSchemaField(LSmokeR, PsoType.UByte, 0, 33, 0),
+                    EncodeSchemaField(LSmokeG, PsoType.UByte, 0, 34, 0),
+                    EncodeSchemaField(LSmokeB, PsoType.UByte, 0, 35, 0),
+                    EncodeSchemaField(LE2E8, PsoType.UByte, 0, 36, 0),
+                    EncodeSchemaField(LTint, PsoType.UByte, 0, 40, 0),
+                    EncodeSchemaField(LA2E9, PsoType.UByte, 0, 41, 0),
+                    EncodeSchemaField(L87A3, PsoType.UShort, 0, 42, 0))),
             ];
 
             int indexSize = 4 + structs.Length * 8;
