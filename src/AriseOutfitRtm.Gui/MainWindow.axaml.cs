@@ -13,6 +13,7 @@ using Avalonia.Platform.Storage;
 using AriseOutfitRtm.Core;
 using AriseOutfitRtm.Core.Outfits;
 using AriseOutfitRtm.Core.StoryMode;
+using AriseOutfitRtm.Core.StoryMode.SaveFormat;
 
 namespace AriseOutfitRtm.Gui
 {
@@ -47,6 +48,14 @@ namespace AriseOutfitRtm.Gui
         // ---- Story Mode Studio state -------------------------------------------
         private IReadOnlyList<SaveFileInfo> storyModeScannedSaves = new List<SaveFileInfo>();
         private IReadOnlyList<SaveBackupInfo> storyModeBackups = new List<SaveBackupInfo>();
+        private GtaVPs4SaveDocument? storyModeEditableDocument;
+
+        private static readonly (string Label, string StatNameSuffix)[] StoryModeEditableAbilityStats =
+        {
+            ("Stamina", "STAMINA"), ("Shooting", "SHOOTING_ABILITY"), ("Strength", "STRENGTH"),
+            ("Stealth", "STEALTH_ABILITY"), ("Flying", "FLYING_ABILITY"), ("Driving", "WHEELIE_ABILITY"),
+            ("Lung capacity", "LUNG_CAPACITY"),
+        };
 
         // ---- undo/redo history -------------------------------------------------
         // Every (name, components) state the build area has actually been in,
@@ -1687,6 +1696,202 @@ namespace AriseOutfitRtm.Gui
             {
                 StoryModeActionResultLabel.Text = "Restore failed: " + ex.Message;
                 Log("Story Mode restore error: " + ex.Message);
+            }
+        }
+
+        // ---- Story Mode Studio: money & stats editor ---------------------------
+        // Operates on a GTA5-level PS4 Story Mode save blob (see GtaVPs4SaveDocument
+        // and THIRD_PARTY_LICENSES/NOTICE-StoryMode-SaveFormat.txt for exactly what
+        // is verified vs. new glue code). This is NOT the PS4 console's own save
+        // container: that outer wrapper's key is still not public, so this editor
+        // needs a save that has already had it removed (e.g. via Apollo Save Tool
+        // or Save Mounter on your own jailbroken PS4).
+
+        private async void StoryModeLoadEditableButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            IReadOnlyList<IStorageFile> files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Load PS4 Story Mode save for editing (post-keystone-decryption blob)",
+                AllowMultiple = false,
+            });
+            if (files.Count == 0 || files[0].TryGetLocalPath() is not string path)
+                return;
+
+            try
+            {
+                storyModeEditableDocument = GtaVPs4SaveDocument.Load(path);
+                StoryModeEditableStatusLabel.Text = storyModeEditableDocument.Integrity.IsValid
+                    ? $"Loaded '{Path.GetFileName(path)}'. {storyModeEditableDocument.Integrity.Summary}"
+                    : $"Loaded '{Path.GetFileName(path)}', but integrity check FAILED: {storyModeEditableDocument.Integrity.Summary} (edit with caution).";
+                StoryModeEditableStatusLabel.Foreground = storyModeEditableDocument.Integrity.IsValid ? Brushes.Gray : Brushes.OrangeRed;
+
+                StoryModeMichaelCashBox.IsEnabled = true;
+                StoryModeFranklinCashBox.IsEnabled = true;
+                StoryModeTrevorCashBox.IsEnabled = true;
+                StoryModeApplyCashButton.IsEnabled = true;
+                StoryModeExportEditedButton.IsEnabled = true;
+                StoryModeStatNewValueBox.IsEnabled = true;
+                StoryModeApplyStatButton.IsEnabled = true;
+
+                RefreshStoryModeCashDisplay();
+                RefreshStoryModeStatDisplay();
+                Log($"Story Mode: loaded '{path}' for money/stats editing.");
+            }
+            catch (Exception ex)
+            {
+                storyModeEditableDocument = null;
+                StoryModeEditableStatusLabel.Text = "Load failed: " + ex.Message;
+                StoryModeEditableStatusLabel.Foreground = Brushes.OrangeRed;
+                Log("Story Mode editable-load error: " + ex.Message);
+            }
+        }
+
+        private void RefreshStoryModeCashDisplay()
+        {
+            if (storyModeEditableDocument == null)
+                return;
+            StoryModeMichaelCashOriginalLabel.Text = $"Cash: {storyModeEditableDocument.Stats.GetInt("SP0_TOTAL_CASH"):N0}";
+            StoryModeFranklinCashOriginalLabel.Text = $"Cash: {storyModeEditableDocument.Stats.GetInt("SP1_TOTAL_CASH"):N0}";
+            StoryModeTrevorCashOriginalLabel.Text = $"Cash: {storyModeEditableDocument.Stats.GetInt("SP2_TOTAL_CASH"):N0}";
+            StoryModeMichaelCashBox.Text = "";
+            StoryModeFranklinCashBox.Text = "";
+            StoryModeTrevorCashBox.Text = "";
+        }
+
+        private void StoryModeApplyCashButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (storyModeEditableDocument == null)
+                return;
+
+            List<string> applied = new();
+            try
+            {
+                if (TryParseCash(StoryModeMichaelCashBox.Text, out int michael))
+                {
+                    storyModeEditableDocument.Stats.SetInt("SP0_TOTAL_CASH", michael);
+                    applied.Add($"Michael -> {michael:N0}");
+                }
+                if (TryParseCash(StoryModeFranklinCashBox.Text, out int franklin))
+                {
+                    storyModeEditableDocument.Stats.SetInt("SP1_TOTAL_CASH", franklin);
+                    applied.Add($"Franklin -> {franklin:N0}");
+                }
+                if (TryParseCash(StoryModeTrevorCashBox.Text, out int trevor))
+                {
+                    storyModeEditableDocument.Stats.SetInt("SP2_TOTAL_CASH", trevor);
+                    applied.Add($"Trevor -> {trevor:N0}");
+                }
+
+                RefreshStoryModeCashDisplay();
+                StoryModeActionResultLabel.Text = applied.Count == 0
+                    ? "No cash values entered - nothing applied."
+                    : "Applied cash changes (not yet exported):\n" + string.Join("\n", applied);
+                Log("Story Mode: applied cash changes in memory - " + string.Join(", ", applied));
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Apply cash failed: " + ex.Message;
+                Log("Story Mode apply-cash error: " + ex.Message);
+            }
+        }
+
+        private static bool TryParseCash(string? text, out int value)
+        {
+            value = 0;
+            return !string.IsNullOrWhiteSpace(text) && int.TryParse(text.Trim().Replace(",", ""), out value) && value >= 0;
+        }
+
+        private void RefreshStoryModeStatDisplay()
+        {
+            if (storyModeEditableDocument == null)
+                return;
+            (string character, string statName, string label) = SelectedStoryModeStat();
+            try
+            {
+                int value = storyModeEditableDocument.Stats.GetInt($"SP{character}_{statName}");
+                StoryModeStatOriginalLabel.Text = $"Current: {value}";
+            }
+            catch (Exception ex)
+            {
+                StoryModeStatOriginalLabel.Text = "Current: unavailable (" + ex.Message + ")";
+            }
+            StoryModeStatNewValueBox.Text = "";
+        }
+
+        private (string CharacterIndex, string StatNameSuffix, string Label) SelectedStoryModeStat()
+        {
+            int charIndex = Math.Max(0, StoryModeStatCharacterCombo.SelectedIndex);
+            int statIndex = Math.Max(0, StoryModeStatNameCombo.SelectedIndex);
+            (string Label, string StatNameSuffix) stat = StoryModeEditableAbilityStats[statIndex];
+            return (charIndex.ToString(), stat.StatNameSuffix, stat.Label);
+        }
+
+        private void StoryModeStatPicker_SelectionChanged(object? sender, SelectionChangedEventArgs e) => RefreshStoryModeStatDisplay();
+
+        private void StoryModeApplyStatButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (storyModeEditableDocument == null)
+                return;
+
+            (string characterIndex, string statName, string label) = SelectedStoryModeStat();
+            string characterName = StatCatalog.Characters[int.Parse(characterIndex)];
+
+            if (!int.TryParse(StoryModeStatNewValueBox.Text?.Trim(), out int value) || value < 0 || value > 100)
+            {
+                StoryModeActionResultLabel.Text = "Enter a whole number between 0 and 100 for this stat.";
+                return;
+            }
+
+            try
+            {
+                storyModeEditableDocument.Stats.SetInt($"SP{characterIndex}_{statName}", value);
+                RefreshStoryModeStatDisplay();
+                StoryModeActionResultLabel.Text = $"Applied (not yet exported): {characterName}'s {label} -> {value}.";
+                Log($"Story Mode: applied stat change in memory - {characterName} {label} -> {value}.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Apply stat failed: " + ex.Message;
+                Log("Story Mode apply-stat error: " + ex.Message);
+            }
+        }
+
+        private async void StoryModeExportEditedButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (storyModeEditableDocument == null)
+                return;
+
+            IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Export modified save as...",
+                SuggestedFileName = Path.GetFileName(storyModeEditableDocument.FilePath),
+            });
+            string? destination = file?.TryGetLocalPath();
+            if (destination == null)
+                return;
+
+            bool overwritingOriginal = string.Equals(
+                Path.GetFullPath(destination), Path.GetFullPath(storyModeEditableDocument.FilePath), StringComparison.Ordinal);
+            if (File.Exists(destination))
+            {
+                bool confirmed = await Dialogs.ConfirmAsync(this, "Export modified save",
+                    overwritingOriginal
+                        ? $"This will OVERWRITE your loaded save at '{destination}'. A backup of the original is strongly recommended first (use 'Backup now' on the left for the original file). Continue?"
+                        : $"'{destination}' already exists and will be overwritten. Continue?");
+                if (!confirmed)
+                    return;
+            }
+
+            try
+            {
+                storyModeEditableDocument.Save(destination);
+                StoryModeActionResultLabel.Text = $"Exported modified save to:\n{destination}";
+                Log($"Story Mode: exported modified save to '{destination}'.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Export failed: " + ex.Message;
+                Log("Story Mode export error: " + ex.Message);
             }
         }
     }

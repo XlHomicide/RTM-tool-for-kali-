@@ -1,0 +1,84 @@
+using System;
+using System.IO;
+
+namespace AriseOutfitRtm.Core.StoryMode.SaveFormat
+{
+    /// <summary>
+    /// A decrypted, editable GTA V PS4 Story Mode save. Combines the PS4 header/crypto
+    /// (<see cref="Ps4SgtaFile"/>, <see cref="Ps4SaveCrypto"/>) with the block container and
+    /// stat tables shared with the PC format (<see cref="BlockContainer"/>, <see cref="StatStore"/>).
+    /// This project's own orchestration code; see the individual files for what is a direct
+    /// port of third-party, publicly documented logic vs. new glue code.
+    /// </summary>
+    public sealed class GtaVPs4SaveDocument
+    {
+        private readonly Ps4SgtaFile file;
+
+        private GtaVPs4SaveDocument(string path, Ps4SgtaFile file, BlockContainer body)
+        {
+            FilePath = path;
+            this.file = file;
+            Body = body;
+            Integrity = body.Verify();
+        }
+
+        public string FilePath { get; private set; }
+        public BlockContainer Body { get; }
+        public IntegrityReport Integrity { get; }
+
+        private StatStore? stats;
+
+        /// <summary>Stat tables in PSIN (cash, abilities, totals); edits write straight into the block.</summary>
+        public StatStore Stats => stats ??= StatStore.Load(Body);
+
+        public string Title
+        {
+            get => file.Title;
+            set => file.Title = value;
+        }
+
+        /// <summary>
+        /// Loads and decrypts a PS4 Story Mode save. <paramref name="path"/> must already be the
+        /// GTA5-level save blob (post PS4-system-level decryption) - see the Story Mode Studio
+        /// blocker panel for what that means and how to get one.
+        /// </summary>
+        public static GtaVPs4SaveDocument Load(string path)
+        {
+            Ps4SgtaFile sgta = Ps4SgtaFile.Read(Ps4SgtaFile.ReadAllBytesLimited(path));
+            BlockContainer body = BlockContainer.Parse(Ps4SaveCrypto.Decrypt(sgta.EncryptedBody));
+            return new GtaVPs4SaveDocument(path, sgta, body);
+        }
+
+        /// <summary>Rebuilds CHKS, re-encrypts, and returns the full file bytes - does not write to disk.</summary>
+        public byte[] ToBytes()
+        {
+            file.EncryptedBody = Ps4SaveCrypto.Encrypt(Body.Build());
+            return file.Write();
+        }
+
+        /// <summary>Writes the rebuilt save to <paramref name="path"/> via a temp file + atomic rename.</summary>
+        public void Save(string path)
+        {
+            path = Path.GetFullPath(path);
+            byte[] bytes = ToBytes();
+            string tmp = path + $".{Guid.NewGuid():N}.tmp";
+            bool created = false;
+            try
+            {
+                using (FileStream stream = new(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    created = true;
+                    stream.Write(bytes);
+                    stream.Flush(flushToDisk: true);
+                }
+                File.Move(tmp, path, overwrite: true);
+            }
+            finally
+            {
+                if (created && File.Exists(tmp))
+                    File.Delete(tmp);
+            }
+            FilePath = Path.GetFullPath(path);
+        }
+    }
+}

@@ -4,34 +4,44 @@ namespace AriseOutfitRtm.Core.StoryMode
     /// What we can honestly say about a save's editable content, without opening
     /// fake controls for fields we cannot actually read or write.
     ///
-    /// Why character/stat/mission editing is not implemented here, sourced:
-    ///  - A PS4 save export's own container encryption uses a per-console,
-    ///    per-account "keystone"/pfsSKKey that Sony does not publish (PS4
-    ///    developer wiki, "Sealedkey / pfsSKKey", "Savegames"). Only the console
-    ///    that made the save (or its owner's extracted keystone) can decrypt it.
-    ///  - Independently of that, GTA V's own save content is believed to be
-    ///    encrypted by Rockstar with AES-256-ECB (reported by reverse-engineers
-    ///    on psx-scene.com's "GTA V Save Game Editing" thread) - this is
-    ///    unverified forum speculation, not a documented key or block layout,
-    ///    unlike GTA III/VC/SA whose save formats GTAMods/GTAForums fully
-    ///    document.
-    /// Combined, there is no verified way to turn save bytes into real fields
-    /// (cash, stats, mission progress) without inventing a key, an offset table
-    /// or both - which this project's rules explicitly forbid. So this class
-    /// only ever reports that blocker; it never pretends to parse content.
+    /// Updated after further research: GTA V's own save-content encryption for
+    /// PS3/PS4 (a fixed AES-256-ECB key, not a per-console secret) and its
+    /// decrypted block layout (PSIN/PMAP/PSCH/CHKS, a RAGE "PSO" document) are
+    /// both verified, from two independent public sources - see
+    /// src/AriseOutfitRtm.Core/StoryMode/SaveFormat and
+    /// THIRD_PARTY_LICENSES/NOTICE-StoryMode-SaveFormat.txt. So money and the
+    /// seven per-character ability stats are now genuinely readable/writable
+    /// (<see cref="GtaVPs4SaveDocument"/>).
+    ///
+    /// What is still NOT solved, and why:
+    ///  - The PS4 console's OWN save-container wrapper (its per-console/account
+    ///    "keystone"/pfsSKKey, PS4 developer wiki "Sealedkey / pfsSKKey") is a
+    ///    separate, outer layer Sony does not publish. This tool's money/stats
+    ///    editor needs a save that has already had that layer removed (e.g. via
+    ///    Apollo Save Tool or Save Mounter on your own jailbroken PS4) - it does
+    ///    not invent that key either.
+    ///  - Mission/story progression, inventory/weapons, and vehicles/properties
+    ///    are not implemented yet: they need a larger port of the RAGE PSO tree
+    ///    walker than this round covered, not a missing key. That is an
+    ///    engineering gap, tracked honestly below, not a cryptographic one.
     /// </summary>
     public sealed class SaveContentInspection
     {
-        public bool ContentEditingSupported => false;
+        /// <summary>True: money and the seven per-character ability stats are implemented and tested.</summary>
+        public bool MoneyAndStatsEditingSupported => true;
+
+        /// <summary>Still not implemented: mission/story progress, inventory/weapons, vehicles/properties.</summary>
+        public bool FullProgressionEditingSupported => false;
 
         public string BlockerReason { get; init; } =
-            "GTA V's own save content is believed to use Rockstar's AES-256-ECB encryption " +
-            "(reported by reverse-engineers, never formally documented or key-verified), and a " +
-            "PS4 save export is separately encrypted with a per-console/per-account key Sony does " +
-            "not publish. Reading or writing cash, stats, mission progress or inventory would " +
-            "require a key or field offsets nobody has verified - so this tool will not invent " +
-            "them. Only file-level operations (detect, backup, restore, compare, verify) are " +
-            "implemented until a verified format is found.";
+            "Money and the seven per-character ability stats (stamina, shooting, strength, stealth, " +
+            "flying, driving, lung capacity) are implemented and tested below, using a verified AES key " +
+            "and block layout for GTA V's PS3/PS4 save content (see THIRD_PARTY_LICENSES). That editor " +
+            "needs a save that has already had the PS4 console's own save-container wrapper removed " +
+            "(its per-console/account key is still not public) - e.g. via Apollo Save Tool or Save " +
+            "Mounter on your own jailbroken PS4. Mission progress, inventory/weapons and " +
+            "vehicles/properties are not implemented yet - that needs a larger save-structure port, " +
+            "not a missing key, and is the next step.";
 
         public SaveKind Kind { get; init; }
     }

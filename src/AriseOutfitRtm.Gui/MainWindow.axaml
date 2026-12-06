@@ -305,22 +305,71 @@
               <TextBlock Name="StoryModeActionResultLabel" Text="No action run yet." TextWrapping="Wrap" FontFamily="monospace" FontSize="11" />
             </Border>
 
-            <TextBlock DockPanel.Dock="Top" Text="Character &amp; progression editing" Classes="sectionHeader" Margin="0,0,0,6" />
-            <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource EnkishCrimson}" BorderThickness="1" CornerRadius="4" Padding="12">
-              <StackPanel Spacing="8">
-                <TextBlock Name="StoryModeBlockerLabel" Text="" TextWrapping="Wrap" FontSize="12" Foreground="#CFCFCF" />
+            <TextBlock DockPanel.Dock="Top" Text="Money &amp; stats editor" Classes="sectionHeader" Margin="0,0,0,6" />
+            <Border DockPanel.Dock="Top" BorderBrush="Gray" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,10">
+              <StackPanel Spacing="6">
+                <TextBlock Name="StoryModeBlockerLabel" Text="" TextWrapping="Wrap" FontSize="11" Foreground="#CFCFCF" />
                 <WrapPanel>
-                  <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Michael — locked" FontSize="11" Foreground="Gray" /></Border>
-                  <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Franklin — locked" FontSize="11" Foreground="Gray" /></Border>
-                  <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Trevor — locked" FontSize="11" Foreground="Gray" /></Border>
-                  <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Cash — locked" FontSize="11" Foreground="Gray" /></Border>
-                  <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Stats &amp; skills — locked" FontSize="11" Foreground="Gray" /></Border>
-                  <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Mission progress — locked" FontSize="11" Foreground="Gray" /></Border>
-                  <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Inventory &amp; weapons — locked" FontSize="11" Foreground="Gray" /></Border>
-                  <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Vehicles &amp; properties — locked" FontSize="11" Foreground="Gray" /></Border>
+                  <Button Name="StoryModeLoadEditableButton" Content="Load save for editing..." Click="StoryModeLoadEditableButton_Click" Margin="0,0,6,6" />
+                  <Button Name="StoryModeExportEditedButton" Content="Export modified save..." Click="StoryModeExportEditedButton_Click" IsEnabled="False" Margin="0,0,6,6" />
                 </WrapPanel>
+                <TextBlock Name="StoryModeEditableStatusLabel" Text="No save loaded for editing." TextWrapping="Wrap" FontSize="11" Foreground="Gray" />
               </StackPanel>
             </Border>
+
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,*,*" Margin="0,0,0,10">
+              <Border Grid.Column="0" Classes="panel" BorderThickness="1" CornerRadius="3" Padding="8" Margin="0,0,4,0">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Michael" FontWeight="Bold" />
+                  <TextBlock Name="StoryModeMichaelCashOriginalLabel" Text="Cash: —" FontSize="11" Foreground="Gray" />
+                  <TextBox Name="StoryModeMichaelCashBox" Watermark="New cash amount" IsEnabled="False" />
+                </StackPanel>
+              </Border>
+              <Border Grid.Column="1" Classes="panel" BorderThickness="1" CornerRadius="3" Padding="8" Margin="4,0,4,0">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Franklin" FontWeight="Bold" />
+                  <TextBlock Name="StoryModeFranklinCashOriginalLabel" Text="Cash: —" FontSize="11" Foreground="Gray" />
+                  <TextBox Name="StoryModeFranklinCashBox" Watermark="New cash amount" IsEnabled="False" />
+                </StackPanel>
+              </Border>
+              <Border Grid.Column="2" Classes="panel" BorderThickness="1" CornerRadius="3" Padding="8" Margin="4,0,0,0">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Trevor" FontWeight="Bold" />
+                  <TextBlock Name="StoryModeTrevorCashOriginalLabel" Text="Cash: —" FontSize="11" Foreground="Gray" />
+                  <TextBox Name="StoryModeTrevorCashBox" Watermark="New cash amount" IsEnabled="False" />
+                </StackPanel>
+              </Border>
+            </Grid>
+            <Button DockPanel.Dock="Top" Name="StoryModeApplyCashButton" Content="Apply cash changes" Click="StoryModeApplyCashButton_Click" IsEnabled="False" Margin="0,0,0,10" />
+
+            <TextBlock DockPanel.Dock="Top" Text="Character stats (verified-editable)" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <ComboBox Name="StoryModeStatCharacterCombo" DockPanel.Dock="Left" Width="110" SelectedIndex="0" SelectionChanged="StoryModeStatPicker_SelectionChanged">
+                <ComboBoxItem Content="Michael" />
+                <ComboBoxItem Content="Franklin" />
+                <ComboBoxItem Content="Trevor" />
+              </ComboBox>
+              <ComboBox Name="StoryModeStatNameCombo" Margin="6,0,0,0" SelectedIndex="0" SelectionChanged="StoryModeStatPicker_SelectionChanged">
+                <ComboBoxItem Content="Stamina" />
+                <ComboBoxItem Content="Shooting" />
+                <ComboBoxItem Content="Strength" />
+                <ComboBoxItem Content="Stealth" />
+                <ComboBoxItem Content="Flying" />
+                <ComboBoxItem Content="Driving" />
+                <ComboBoxItem Content="Lung capacity" />
+              </ComboBox>
+            </DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+              <TextBlock DockPanel.Dock="Left" Name="StoryModeStatOriginalLabel" Text="Current: —" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="12" />
+              <Button DockPanel.Dock="Right" Name="StoryModeApplyStatButton" Content="Apply stat (0-100)" Click="StoryModeApplyStatButton_Click" IsEnabled="False" Margin="6,0,0,0" />
+              <TextBox Name="StoryModeStatNewValueBox" Watermark="New value (0-100)" IsEnabled="False" />
+            </DockPanel>
+
+            <WrapPanel DockPanel.Dock="Top">
+              <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Mission progress — locked" FontSize="11" Foreground="Gray" /></Border>
+              <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Inventory &amp; weapons — locked" FontSize="11" Foreground="Gray" /></Border>
+              <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Vehicles &amp; properties — locked" FontSize="11" Foreground="Gray" /></Border>
+            </WrapPanel>
           </DockPanel>
         </Border>
       </Grid>

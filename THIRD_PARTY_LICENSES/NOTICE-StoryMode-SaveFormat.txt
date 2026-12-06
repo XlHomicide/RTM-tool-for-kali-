@@ -1,0 +1,28 @@
+This project's Story Mode save-format code (src/AriseOutfitRtm.Core/StoryMode/SaveFormat/)
+is adapted from two third-party, publicly available sources:
+
+1. gta5-decrypter (GPL-3.0), (c) 2021 Bucanero - www.bucanero.com.ar
+   https://github.com/bucanero/save-decrypters/tree/master/gta5-decrypter
+   Used for: the AES-256-ECB key and algorithm for the GTA V PS3/PS4 save body,
+   the PS4 outer-header layout (0x114-byte header, title checksum), and the CHKS
+   integrity-checksum algorithm (Jenkins one-at-a-time, signed-byte variant).
+   License text: gta5-decrypter_GPL-3.0.txt in this folder.
+
+2. GTA V Save Editor by nikankad (Apache License 2.0), Copyright 2026 Nikan (nikankad)
+   https://github.com/nikankad/GtaVEditor
+   Used for: the decrypted body's block container format (4-byte id + big-endian
+   size, ending in a CHKS block), the PSIN stat-table layout and binary search,
+   the RAGE PSO tree parser (PsoDocument/PsoNode), the player-ped struct field
+   hashes (health/armor/special ability/wanted level/position/heading), and the
+   per-character stat name catalog (e.g. SP0_TOTAL_CASH, SP0_STAMINA).
+   This source targets GTA V's PC save format; the PS4-specific outer header and
+   key (item 1 above) were combined with it because, per public research, PC and
+   PS4/PS5 saves share the same inner RAGE PSO body and differ only in the outer
+   header and AES key (see https://github.com/rkzofficial/gta5-save-converter).
+   License text: GtaVEditor_Apache-2.0.txt in this folder.
+
+Neither source's key material or algorithm was invented by this project; both
+were read directly from the cited public repositories. The note in
+src/AriseOutfitRtm.Core/StoryMode/SaveFormat/README.md documents, file by file,
+what in this project's code is a direct adaptation vs. new PS4-specific glue
+code written for this project.
