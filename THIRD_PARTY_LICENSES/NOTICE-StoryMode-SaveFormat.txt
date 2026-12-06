@@ -39,7 +39,11 @@ is adapted from two third-party, publicly available sources:
    PilotSchoolArray Flight School lesson/medal layout (Unlocks.cs - ported
    from Features/Unlocks.cs; the upstream lesson-name list this file's
    HumanizeLessonName helper stands in for was not ported - see that
-   method's doc comment). As of this port the upstream repository
+   method's doc comment), and the Strangers and Freaks mission-record
+   layout, random-character mission table and the shared story/Strangers
+   completion-order counter (StrangersAndFreaks.cs, and the completion-order
+   logic in CompletionOrder.cs - both ported from
+   Features/StrangersAndFreaks.cs). As of this port the upstream repository
    had been restructured to src/SaveEditor.GtaV/ (originally a flat
    top-level layout); the file paths above are relative to that folder.
    This source targets GTA V's PC save format; the PS4-specific outer header and

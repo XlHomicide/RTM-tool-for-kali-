@@ -1774,6 +1774,7 @@ namespace AriseOutfitRtm.Gui
                 LoadStoryModeWardrobeList();
                 LoadStoryModeDirectorStatus();
                 LoadStoryModeFlightSchoolList();
+                LoadStoryModeStrangerList();
                 Log($"Story Mode: loaded '{path}' for money/stats/mission/weapon/vehicle/property/collectible/unlock editing.");
             }
             catch (Exception ex)
@@ -1791,6 +1792,7 @@ namespace AriseOutfitRtm.Gui
                 LoadStoryModeWardrobeList();
                 LoadStoryModeDirectorStatus();
                 LoadStoryModeFlightSchoolList();
+                LoadStoryModeStrangerList();
                 Log("Story Mode editable-load error: " + ex.Message);
             }
         }
@@ -3069,6 +3071,87 @@ namespace AriseOutfitRtm.Gui
             {
                 StoryModeActionResultLabel.Text = "Set medal failed: " + ex.Message;
                 Log("Story Mode flight-school-medal error: " + ex.Message);
+            }
+        }
+
+        // ---- Story Mode Studio: Strangers and Freaks editor -----------------------
+        // Reads and writes the 63 random-character missions via StrangersAndFreaks
+        // (AriseOutfitRtm.Core.StoryMode.SaveFormat).
+
+        private void LoadStoryModeStrangerList()
+        {
+            StoryModeStrangerCombo.Items.Clear();
+            StoryModeStrangerCombo.IsEnabled = false;
+            RefreshStoryModeStrangerStatus();
+
+            if (storyModeEditableDocument == null)
+                return;
+            try
+            {
+                foreach (StrangerMission m in storyModeEditableDocument.StrangersAndFreaks)
+                    StoryModeStrangerCombo.Items.Add(StrangerComboText(m));
+                StoryModeStrangerCombo.IsEnabled = StoryModeStrangerCombo.Items.Count > 0;
+                if (StoryModeStrangerCombo.IsEnabled)
+                    StoryModeStrangerCombo.SelectedIndex = 0;
+                RefreshStoryModeStrangerStatus();
+            }
+            catch (Exception ex)
+            {
+                StoryModeStrangerStatusLabel.Text = "Strangers and Freaks data unavailable for this save: " + ex.Message;
+                Log("Story Mode strangers-load error: " + ex.Message);
+            }
+        }
+
+        private static string StrangerComboText(StrangerMission m) => $"{m.Character} - {m.Name}" + (m.Completed ? " [done]" : "");
+
+        private StrangerMission? SelectedStoryModeStranger()
+        {
+            int index = StoryModeStrangerCombo.SelectedIndex;
+            IReadOnlyList<StrangerMission>? missions = storyModeEditableDocument?.StrangersAndFreaks;
+            return missions != null && index >= 0 && index < missions.Count ? missions[index] : null;
+        }
+
+        private void StoryModeStrangerCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e) => RefreshStoryModeStrangerStatus();
+
+        private void RefreshStoryModeStrangerStatus()
+        {
+            StrangerMission? mission = SelectedStoryModeStranger();
+            StoryModeStrangerStatusLabel.Text = mission == null ? "—"
+                : mission.Completed ? $"Completed (completion order {mission.Order})." : "Not completed.";
+            StoryModeStrangerToggleButton.IsEnabled = mission != null;
+        }
+
+        /// <summary>Rebuilds the mission combo's text (to reflect [done] changes) while keeping the selection.</summary>
+        private void RefreshStoryModeStrangerComboLabels()
+        {
+            if (storyModeEditableDocument == null)
+                return;
+            int selected = StoryModeStrangerCombo.SelectedIndex;
+            StoryModeStrangerCombo.Items.Clear();
+            foreach (StrangerMission m in storyModeEditableDocument.StrangersAndFreaks)
+                StoryModeStrangerCombo.Items.Add(StrangerComboText(m));
+            StoryModeStrangerCombo.SelectedIndex = selected;
+        }
+
+        private void StoryModeStrangerToggleButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            StrangerMission? mission = SelectedStoryModeStranger();
+            if (storyModeEditableDocument == null || mission == null)
+                return;
+            try
+            {
+                bool completed = !mission.Completed;
+                storyModeEditableDocument.StrangersAndFreaks.SetCompleted(mission, completed);
+                RefreshStoryModeStrangerComboLabels();
+                RefreshStoryModeStrangerStatus();
+                RefreshStoryModeChecklistLabel();
+                StoryModeActionResultLabel.Text = $"Applied (not yet exported): {mission.Name} -> {(completed ? "completed" : "not completed")}.";
+                Log($"Story Mode: set {mission.Script} completed={completed} in memory.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Toggle Strangers and Freaks mission failed: " + ex.Message;
+                Log("Story Mode strangers-toggle error: " + ex.Message);
             }
         }
 

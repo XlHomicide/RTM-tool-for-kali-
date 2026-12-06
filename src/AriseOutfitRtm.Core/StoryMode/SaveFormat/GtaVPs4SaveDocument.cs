@@ -98,6 +98,12 @@ namespace AriseOutfitRtm.Core.StoryMode.SaveFormat
         /// <summary>Franklin's Flight School lessons and medals.</summary>
         public IReadOnlyList<FlightLesson> FlightLessons => flightLessons ??= FlightSchool.Load(Pso, ChecklistOrNull());
 
+        private StrangersAndFreaks? strangersAndFreaks;
+
+        /// <summary>The 63 Strangers and Freaks (random character) missions.</summary>
+        public StrangersAndFreaks StrangersAndFreaks => strangersAndFreaks ??=
+            AriseOutfitRtm.Core.StoryMode.SaveFormat.StrangersAndFreaks.Load(Pso, ChecklistOrNull());
+
         public string Title
         {
             get => file.Title;

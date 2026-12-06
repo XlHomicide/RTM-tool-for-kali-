@@ -202,8 +202,16 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
         private static readonly int PilotSchoolArraySize = PilotSchoolP1Size;
         private static readonly int FlightRegionOffset = DirectorRegionOffset + DirectorStructSize;
 
+        // STRANGERS AND FREAKS: StrangersAndFreaks.cs reads a 63-entry array of records (reusing the same
+        // [state, done, _, order, _, score] 24-byte layout as story mission records - see RecordHash below)
+        // directly off g_savedGlobals, plus a separate completed-count SInt.
+        public const int StrangerRecordCount = 63;
+        private static readonly int StrangersRegionOffset = FlightRegionOffset + PilotSchoolArraySize;
+        private static readonly int StrangersRecordsSize = StrangerRecordCount * MissionRecordStride;
+        private static readonly int StrangersCounterOffset = StrangersRegionOffset + StrangersRecordsSize;
+
         /// <summary>The true extent of g_savedGlobals (R3) this synthetic schema uses.</summary>
-        public static readonly int ScriptDataRegionLength = FlightRegionOffset + PilotSchoolArraySize;
+        public static readonly int ScriptDataRegionLength = StrangersCounterOffset + 4;
 
         // GARAGES: 6 safehouse garages x 2 parking spaces (Garages.cs). This hangs directly off the PSO root
         // (0x72194FCC), a sibling of g_savedGlobals, not inside it - so it is appended after g_savedGlobals in
@@ -256,6 +264,9 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
         private static readonly uint StructPilotSchoolP1Field = GtaHash.JoaatExactCase("structPilotSchool_p1");
         private static readonly uint EMedalField = GtaHash.JoaatExactCase("eMedal");
         private static readonly uint HasPassedLessonField = GtaHash.JoaatExactCase("HasPassedLesson");
+
+        // StrangersAndFreaks.cs's own field hashes (literal there too, so literal here as well).
+        private const uint StrangersRecordsField = 0xA2A52C6E, StrangersCounterField = 0x91D94BB8;
 
         // Field name hashes StoryMissions.cs / Checklist.cs look for; must match those exactly.
         private const uint G1 = 0x4B041FD7, G2 = 0x77714C97, G3 = 0x412DDFE6; // CompletionOrder.ScriptDataPath
@@ -396,6 +407,21 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
             BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(FlightRegionOffset), 2); // eMedal
             BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(FlightRegionOffset + 4), 1); // HasPassedLesson
 
+            // STRANGERS AND FREAKS: 63 unplayed records [state=UnplayedBits, done=0, _, order=-1, _, score=0.0];
+            // none completed yet, so this does not shift the shared completion-order count story missions use.
+            const int unplayedState = 0b010010;
+            for (int i = 0; i < StrangerRecordCount; i++)
+            {
+                Span<byte> rec = region.AsSpan(StrangersRegionOffset + i * MissionRecordStride, MissionRecordStride);
+                BinaryPrimitives.WriteInt32BigEndian(rec[0..], unplayedState);
+                BinaryPrimitives.WriteInt32BigEndian(rec[4..], 0);
+                BinaryPrimitives.WriteInt32BigEndian(rec[8..], 0);
+                BinaryPrimitives.WriteInt32BigEndian(rec[12..], -1);
+                BinaryPrimitives.WriteInt32BigEndian(rec[16..], 0);
+                BinaryPrimitives.WriteSingleBigEndian(rec[20..], 0.0f);
+            }
+            BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(StrangersCounterOffset), 0);
+
             return region;
         }
 
@@ -510,7 +536,13 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
                     EncodeSchemaField(StuntJumpsStructField, PsoType.Structure, 0, StuntJumpsOffset, StuntJumpsStructHash),
                     EncodeSchemaField(ComponentsArrayField, PsoType.Structure, 0, WardrobeRegionOffset, ComponentsArrayHash),
                     EncodeSchemaField(DirectorStructField, PsoType.Structure, 0, DirectorRegionOffset, DirectorStructHash),
-                    EncodeSchemaField(PilotSchoolArrayField, PsoType.Structure, 0, FlightRegionOffset, PilotSchoolArrayHash))),
+                    EncodeSchemaField(PilotSchoolArrayField, PsoType.Structure, 0, FlightRegionOffset, PilotSchoolArrayHash),
+                    // Array field (fixed-size inline, reusing RecordHash's layout): reference packs the element
+                    // count and the index of the element-descriptor field within this same (R3) field list - 12,
+                    // since it is the field right after this one.
+                    EncodeSchemaField(StrangersRecordsField, PsoType.Array, 1, StrangersRegionOffset, ((uint)StrangerRecordCount << 16) | 12),
+                    EncodeSchemaField(ElementDescriptor, PsoType.Structure, 0, 0, RecordHash),
+                    EncodeSchemaField(StrangersCounterField, PsoType.SInt, 0, StrangersCounterOffset, 0))),
                 (TableHash, EncodeStructBody(ChecklistEntryCount * ChecklistEntryStride, Enumerable.Range(0, ChecklistEntryCount)
                     .Select(i => EncodeSchemaField((uint)(0xAAAA0000 + i), PsoType.Structure, 0, i * ChecklistEntryStride, EntryHash))
                     .ToArray())),

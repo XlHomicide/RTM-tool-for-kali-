@@ -554,8 +554,16 @@
               </ComboBox>
             </DockPanel>
 
-            <WrapPanel DockPanel.Dock="Top">
-              <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Strangers &amp; Freaks — locked" FontSize="11" Foreground="Gray" /></Border>
+            <TextBlock DockPanel.Dock="Top" Text="Strangers &amp; Freaks (verified-editable)" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <TextBlock DockPanel.Dock="Left" Text="Mission:" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12" />
+              <ComboBox Name="StoryModeStrangerCombo" HorizontalAlignment="Stretch" IsEnabled="False"
+                        SelectionChanged="StoryModeStrangerCombo_SelectionChanged" />
+            </DockPanel>
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+              <TextBlock Name="StoryModeStrangerStatusLabel" Text="—" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,6" />
+              <Button Name="StoryModeStrangerToggleButton" Content="Toggle completed" IsEnabled="False"
+                      Click="StoryModeStrangerToggleButton_Click" Margin="0,0,6,6" />
             </WrapPanel>
           </DockPanel>
         </Border>

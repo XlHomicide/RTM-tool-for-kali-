@@ -7,8 +7,9 @@ namespace AriseOutfitRtm.Core.StoryMode.SaveFormat
     /// Locates the script save data root and works out the next free completion-order number.
     /// Adapted from nikankad/GtaVEditor's Features/StrangersAndFreaks.cs (Apache-2.0, the
     /// internal "CompletionOrder" helper) - see THIRD_PARTY_LICENSES/NOTICE-StoryMode-SaveFormat.txt.
-    /// This project does not yet port Strangers and Freaks itself; only the shared helper, needed by
-    /// <see cref="StoryMissions"/>, <see cref="Property"/> and <see cref="PropertyVehicleSlot"/>.
+    /// Shared by <see cref="StoryMissions"/>, <see cref="StrangersAndFreaks"/>, <see cref="Property"/>
+    /// and <see cref="PropertyVehicleSlot"/> - the game adds both mission counters together, so the
+    /// next free number depends on both record tables.
     /// </summary>
     internal static class CompletionOrder
     {
@@ -26,8 +27,8 @@ namespace AriseOutfitRtm.Core.StoryMode.SaveFormat
         }
 
         /// <summary>
-        /// The next completion-order number, based only on the story mission records (this project does not
-        /// yet port Strangers and Freaks records, which the source project also folds into this count).
+        /// The next completion-order number: one past the highest order of any completed story mission
+        /// or Strangers and Freaks record (whichever table exists in this save).
         /// </summary>
         public static int Next(PsoNode data)
         {
@@ -36,6 +37,10 @@ namespace AriseOutfitRtm.Core.StoryMode.SaveFormat
                 .FirstOrDefault(n => n.NameHash == StoryRecordsField);
             foreach (PsoNode r in story?.Children ?? Array.Empty<PsoNode>())
                 if (r.Children[0].GetInt32() != 0)
+                    max = Math.Max(max, r.Children[3].GetInt32());
+            PsoNode? strangers = data.Children.FirstOrDefault(n => n.NameHash == StrangersAndFreaks.RecordsField);
+            foreach (PsoNode r in strangers?.Children ?? Array.Empty<PsoNode>())
+                if (StrangerMission.IsCompleted(r.Children[0].GetInt32(), r.Children[1].GetInt32()))
                     max = Math.Max(max, r.Children[3].GetInt32());
             return max + 1;
         }

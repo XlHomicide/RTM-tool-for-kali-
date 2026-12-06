@@ -121,6 +121,7 @@ namespace AriseOutfitRtm.Core.StoryMode
             TryStep(steps, "Clothing (wardrobe)", () => Wardrobe.Load(pso));
             TryStep(steps, "Director Mode unlocks", () => DirectorModeUnlocks.Load(pso));
             TryStep(steps, "Flight School", () => FlightSchool.Load(pso, checklist));
+            TryStep(steps, "Strangers and Freaks", () => StrangersAndFreaks.Load(pso, checklist));
 
             return new PayloadValidationReport { Steps = steps, IsLoadable = true };
         }

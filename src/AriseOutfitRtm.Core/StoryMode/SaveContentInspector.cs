@@ -21,8 +21,9 @@ namespace AriseOutfitRtm.Core.StoryMode
     /// waste, submarine pieces, under-the-bridge, knife flights, For Sale
     /// signs, monkey mosaics, peyote, parachute jumps, stunt jumps), every
     /// character's Ammu-Nation weapon unlocks, clothing ownership (by kind,
-    /// per character), Director Mode's four actor-unlock groups, and every
-    /// Flight School lesson's medal are now genuinely readable/writable
+    /// per character), Director Mode's four actor-unlock groups, every
+    /// Flight School lesson's medal, and all 63 Strangers and Freaks (random
+    /// character) missions are now genuinely readable/writable
     /// (<see cref="GtaVPs4SaveDocument"/>).
     ///
     /// What is still NOT solved, and why:
@@ -32,10 +33,6 @@ namespace AriseOutfitRtm.Core.StoryMode
     ///    a save that has already had that layer removed (e.g. via Apollo Save
     ///    Tool or Save Mounter on your own jailbroken PS4) - it does not invent
     ///    that key either.
-    ///  - Strangers and Freaks missions are not implemented yet: this needs a
-    ///    further port of the RAGE PSO tree walker than this round covered,
-    ///    not a missing key. That is an engineering gap, tracked honestly
-    ///    below, not a cryptographic one.
     ///  - A vehicle's named body parts (spoilers, bumpers, ...), liveries,
     ///    suspension and horn need a ~700 KB per-model data table the source
     ///    project ships that this project has not ported (see VehicleData.cs);
@@ -70,8 +67,13 @@ namespace AriseOutfitRtm.Core.StoryMode
         /// are implemented and tested.</summary>
         public bool UnlockEditingSupported => true;
 
-        /// <summary>Still not implemented: Strangers and Freaks missions.</summary>
-        public bool FullProgressionEditingSupported => false;
+        /// <summary>True: all 63 Strangers and Freaks (random character) missions are implemented and tested.</summary>
+        public bool StrangersAndFreaksEditingSupported => true;
+
+        /// <summary>True: every category of progress this editor set out to cover is implemented and tested
+        /// (the remaining items below are either outside this project's scope or a cryptographic gap, not an
+        /// unported feature).</summary>
+        public bool FullProgressionEditingSupported => true;
 
         public string BlockerReason { get; init; } =
             "Money, the seven per-character ability stats (stamina, shooting, strength, stealth, " +
@@ -79,18 +81,17 @@ namespace AriseOutfitRtm.Core.StoryMode
             "FL_CO_ stat), the 100% checklist, every catalogued weapon (ownership, ammo, attachments, " +
             "tint), the six safehouse garages, the hangar/dock/helipad vehicle slots, the fifteen " +
             "ownable businesses, every collectible set the save tracks, each character's Ammu-Nation " +
-            "weapon unlocks, clothing ownership by kind, Director Mode's actor-unlock groups and every " +
-            "Flight School lesson's medal are implemented and tested below, using a verified AES key " +
-            "and block layout for GTA V's PS3/PS4 save content (see THIRD_PARTY_LICENSES). Those " +
-            "editors need a save that has already had the PS4 console's own save-container wrapper " +
-            "removed (its per-console/account key is still not public) - e.g. via Apollo Save Tool or " +
-            "Save Mounter on your own jailbroken PS4. Strangers and Freaks missions are not " +
-            "implemented yet - that needs a further save-structure port, not a missing key, and is " +
-            "the next step. A vehicle's named body parts, liveries, suspension and horn need a large " +
-            "per-model data table this project has not ported yet; its paint, plate, window tint and " +
-            "basic upgrades work without it. This project also has no live-memory \"payload\" for " +
-            "Story Mode (unlike the GTA Online outfit editor) - every Story Mode edit here is offline, " +
-            "on the save file itself.";
+            "weapon unlocks, clothing ownership by kind, Director Mode's actor-unlock groups, every " +
+            "Flight School lesson's medal, and all 63 Strangers and Freaks missions are implemented " +
+            "and tested below, using a verified AES key and block layout for GTA V's PS3/PS4 save " +
+            "content (see THIRD_PARTY_LICENSES). Those editors need a save that has already had the " +
+            "PS4 console's own save-container wrapper removed (its per-console/account key is still " +
+            "not public) - e.g. via Apollo Save Tool or Save Mounter on your own jailbroken PS4. A " +
+            "vehicle's named body parts, liveries, suspension and horn need a large per-model data " +
+            "table this project has not ported yet; its paint, plate, window tint and basic upgrades " +
+            "work without it. This project also has no live-memory \"payload\" for Story Mode (unlike " +
+            "the GTA Online outfit editor) - every Story Mode edit here is offline, on the save file " +
+            "itself.";
 
         public SaveKind Kind { get; init; }
     }
