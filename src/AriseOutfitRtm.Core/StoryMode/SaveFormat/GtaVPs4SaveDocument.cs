@@ -78,6 +78,26 @@ namespace AriseOutfitRtm.Core.StoryMode.SaveFormat
         /// <summary>Letter scraps, spaceship parts, stunt jumps and the save's other collectible sets.</summary>
         public Collectibles Collectibles => collectibles ??= Collectibles.Load(Pso, Stats, ChecklistOrNull());
 
+        private IReadOnlyList<WeaponUnlock>? weaponUnlocks;
+
+        /// <summary>Which catalogued weapons each character has unlocked for sale at Ammu-Nation.</summary>
+        public IReadOnlyList<WeaponUnlock> WeaponUnlocks => weaponUnlocks ??= AriseOutfitRtm.Core.StoryMode.SaveFormat.WeaponUnlocks.Load(Stats);
+
+        private IReadOnlyList<Wardrobe>? wardrobes;
+
+        /// <summary>Each character's owned clothing items, by kind.</summary>
+        public IReadOnlyList<Wardrobe> Wardrobes => wardrobes ??= Wardrobe.Load(Pso);
+
+        private DirectorModeUnlocks? directorModeUnlocks;
+
+        /// <summary>The Director Mode actor unlock groups (story, heist, special, animal).</summary>
+        public DirectorModeUnlocks DirectorModeUnlocks => directorModeUnlocks ??= AriseOutfitRtm.Core.StoryMode.SaveFormat.DirectorModeUnlocks.Load(Pso);
+
+        private IReadOnlyList<FlightLesson>? flightLessons;
+
+        /// <summary>Franklin's Flight School lessons and medals.</summary>
+        public IReadOnlyList<FlightLesson> FlightLessons => flightLessons ??= FlightSchool.Load(Pso, ChecklistOrNull());
+
         public string Title
         {
             get => file.Title;

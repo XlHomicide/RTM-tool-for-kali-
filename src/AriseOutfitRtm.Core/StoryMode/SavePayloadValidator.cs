@@ -117,6 +117,10 @@ namespace AriseOutfitRtm.Core.StoryMode
             TryStep(steps, "Hangar/dock/helipad vehicles", () => PropertyVehicleSlot.Load(pso));
             TryStep(steps, "Businesses", () => Property.Load(pso));
             TryStep(steps, "Collectibles", () => Collectibles.Load(pso, stats!, checklist));
+            TryStep(steps, "Weapon unlocks", () => WeaponUnlocks.Load(stats!));
+            TryStep(steps, "Clothing (wardrobe)", () => Wardrobe.Load(pso));
+            TryStep(steps, "Director Mode unlocks", () => DirectorModeUnlocks.Load(pso));
+            TryStep(steps, "Flight School", () => FlightSchool.Load(pso, checklist));
 
             return new PayloadValidationReport { Steps = steps, IsLoadable = true };
         }

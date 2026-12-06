@@ -1770,7 +1770,11 @@ namespace AriseOutfitRtm.Gui
                 LoadStoryModePropertyVehicleList();
                 LoadStoryModePropertyList();
                 LoadStoryModeCollectibleList();
-                Log($"Story Mode: loaded '{path}' for money/stats/mission/weapon/vehicle/property/collectible editing.");
+                LoadStoryModeWeaponUnlockList();
+                LoadStoryModeWardrobeList();
+                LoadStoryModeDirectorStatus();
+                LoadStoryModeFlightSchoolList();
+                Log($"Story Mode: loaded '{path}' for money/stats/mission/weapon/vehicle/property/collectible/unlock editing.");
             }
             catch (Exception ex)
             {
@@ -1783,6 +1787,10 @@ namespace AriseOutfitRtm.Gui
                 LoadStoryModePropertyVehicleList();
                 LoadStoryModePropertyList();
                 LoadStoryModeCollectibleList();
+                LoadStoryModeWeaponUnlockList();
+                LoadStoryModeWardrobeList();
+                LoadStoryModeDirectorStatus();
+                LoadStoryModeFlightSchoolList();
                 Log("Story Mode editable-load error: " + ex.Message);
             }
         }
@@ -2790,6 +2798,277 @@ namespace AriseOutfitRtm.Gui
             {
                 StoryModeActionResultLabel.Text = "Reset all failed: " + ex.Message;
                 Log("Story Mode collectible-reset error: " + ex.Message);
+            }
+        }
+
+        // ---- Story Mode Studio: unlockable content editor -----------------------
+        // Reads and writes Ammu-Nation weapon unlocks, clothing ownership, Director
+        // Mode actor unlocks and Flight School medals via WeaponUnlocks/Wardrobe/
+        // DirectorModeUnlocks/FlightSchool (AriseOutfitRtm.Core.StoryMode.SaveFormat).
+
+        private void LoadStoryModeWeaponUnlockList()
+        {
+            StoryModeWeaponUnlockCombo.Items.Clear();
+            StoryModeWeaponUnlockCharacterCombo.IsEnabled = false;
+            StoryModeWeaponUnlockCombo.IsEnabled = false;
+            RefreshStoryModeWeaponUnlockStatus();
+
+            if (storyModeEditableDocument == null)
+                return;
+            try
+            {
+                IReadOnlyList<WeaponUnlock> unlocks = storyModeEditableDocument.WeaponUnlocks; // force load now
+                foreach (WeaponInfo w in WeaponCatalog.All)
+                    StoryModeWeaponUnlockCombo.Items.Add($"{w.Label} ({w.Category})");
+                StoryModeWeaponUnlockCharacterCombo.IsEnabled = true;
+                StoryModeWeaponUnlockCombo.IsEnabled = StoryModeWeaponUnlockCombo.Items.Count > 0;
+                if (StoryModeWeaponUnlockCombo.IsEnabled)
+                    StoryModeWeaponUnlockCombo.SelectedIndex = 0;
+                RefreshStoryModeWeaponUnlockStatus();
+            }
+            catch (Exception ex)
+            {
+                StoryModeWeaponUnlockStatusLabel.Text = "Weapon unlock data unavailable for this save: " + ex.Message;
+                Log("Story Mode weapon-unlock-load error: " + ex.Message);
+            }
+        }
+
+        private WeaponUnlock? SelectedStoryModeWeaponUnlock()
+        {
+            if (storyModeEditableDocument == null)
+                return null;
+            int characterIndex = StoryModeWeaponUnlockCharacterCombo.SelectedIndex;
+            int weaponIndex = StoryModeWeaponUnlockCombo.SelectedIndex;
+            if (characterIndex < 0 || characterIndex >= StatCatalog.Characters.Length ||
+                weaponIndex < 0 || weaponIndex >= WeaponCatalog.All.Count)
+                return null;
+            string character = StatCatalog.Characters[characterIndex];
+            WeaponInfo weapon = WeaponCatalog.All[weaponIndex];
+            try
+            {
+                return storyModeEditableDocument.WeaponUnlocks.FirstOrDefault(u => u.Character == character && u.Weapon.Id == weapon.Id);
+            }
+            catch (SaveFormatException)
+            {
+                return null;
+            }
+        }
+
+        private void StoryModeWeaponUnlockPicker_SelectionChanged(object? sender, SelectionChangedEventArgs e) => RefreshStoryModeWeaponUnlockStatus();
+
+        private void RefreshStoryModeWeaponUnlockStatus()
+        {
+            WeaponUnlock? unlock = SelectedStoryModeWeaponUnlock();
+            if (unlock == null)
+            {
+                StoryModeWeaponUnlockStatusLabel.Text = "—";
+                StoryModeWeaponUnlockToggleButton.IsEnabled = false;
+                return;
+            }
+            StoryModeWeaponUnlockStatusLabel.Text = unlock.Unlocked ? "Unlocked for sale." : "Not yet unlocked.";
+            StoryModeWeaponUnlockToggleButton.IsEnabled = true;
+        }
+
+        private void StoryModeWeaponUnlockToggleButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            WeaponUnlock? unlock = SelectedStoryModeWeaponUnlock();
+            if (unlock == null)
+                return;
+            try
+            {
+                unlock.Unlocked = !unlock.Unlocked;
+                RefreshStoryModeWeaponUnlockStatus();
+                StoryModeActionResultLabel.Text =
+                    $"Applied (not yet exported): {unlock.Character}'s {unlock.Weapon.Label} -> {(unlock.Unlocked ? "unlocked" : "locked")}.";
+                Log($"Story Mode: toggled {unlock.Character} {unlock.Weapon.Id} unlock in memory.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Toggle weapon unlock failed: " + ex.Message;
+                Log("Story Mode weapon-unlock-toggle error: " + ex.Message);
+            }
+        }
+
+        private void LoadStoryModeWardrobeList()
+        {
+            StoryModeWardrobeCombo.Items.Clear();
+            StoryModeWardrobeCombo.IsEnabled = false;
+            RefreshStoryModeWardrobeStatus();
+
+            if (storyModeEditableDocument == null)
+                return;
+            try
+            {
+                foreach (Wardrobe w in storyModeEditableDocument.Wardrobes)
+                    StoryModeWardrobeCombo.Items.Add(WardrobeComboText(w));
+                StoryModeWardrobeCombo.IsEnabled = StoryModeWardrobeCombo.Items.Count > 0;
+                if (StoryModeWardrobeCombo.IsEnabled)
+                    StoryModeWardrobeCombo.SelectedIndex = 0;
+                RefreshStoryModeWardrobeStatus();
+            }
+            catch (Exception ex)
+            {
+                StoryModeWardrobeStatusLabel.Text = "Clothing data unavailable for this save: " + ex.Message;
+                Log("Story Mode wardrobe-load error: " + ex.Message);
+            }
+        }
+
+        private static string WardrobeComboText(Wardrobe w) => $"{w.Character} ({w.Owned}/{w.Total})";
+
+        private Wardrobe? SelectedStoryModeWardrobe()
+        {
+            int index = StoryModeWardrobeCombo.SelectedIndex;
+            IReadOnlyList<Wardrobe>? wardrobes = storyModeEditableDocument?.Wardrobes;
+            return wardrobes != null && index >= 0 && index < wardrobes.Count ? wardrobes[index] : null;
+        }
+
+        private void StoryModeWardrobeCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e) => RefreshStoryModeWardrobeStatus();
+
+        private void RefreshStoryModeWardrobeStatus()
+        {
+            Wardrobe? wardrobe = SelectedStoryModeWardrobe();
+            if (wardrobe == null)
+            {
+                StoryModeWardrobeStatusLabel.Text = "—";
+                StoryModeWardrobeOwnAllButton.IsEnabled = false;
+                return;
+            }
+            StoryModeWardrobeStatusLabel.Text = $"{wardrobe.Owned} of {wardrobe.Total} owned, across {wardrobe.Categories.Count} kind(s).";
+            StoryModeWardrobeOwnAllButton.IsEnabled = wardrobe.Owned < wardrobe.Total;
+        }
+
+        private void StoryModeWardrobeOwnAllButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            Wardrobe? wardrobe = SelectedStoryModeWardrobe();
+            if (wardrobe == null)
+                return;
+            try
+            {
+                wardrobe.OwnAll();
+                int selected = StoryModeWardrobeCombo.SelectedIndex;
+                StoryModeWardrobeCombo.Items.Clear();
+                foreach (Wardrobe w in storyModeEditableDocument!.Wardrobes)
+                    StoryModeWardrobeCombo.Items.Add(WardrobeComboText(w));
+                StoryModeWardrobeCombo.SelectedIndex = selected;
+                RefreshStoryModeWardrobeStatus();
+                StoryModeActionResultLabel.Text = $"Applied (not yet exported): {wardrobe.Character} now owns every offered clothing item.";
+                Log($"Story Mode: gave {wardrobe.Character} every offered clothing item in memory.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Own all failed: " + ex.Message;
+                Log("Story Mode wardrobe-own-all error: " + ex.Message);
+            }
+        }
+
+        private void LoadStoryModeDirectorStatus()
+        {
+            StoryModeDirectorUnlockAllButton.IsEnabled = false;
+            if (storyModeEditableDocument == null)
+            {
+                StoryModeDirectorStatusLabel.Text = "Director Mode: —";
+                return;
+            }
+            try
+            {
+                RefreshStoryModeDirectorStatus();
+            }
+            catch (Exception ex)
+            {
+                StoryModeDirectorStatusLabel.Text = "Director Mode data unavailable for this save: " + ex.Message;
+                Log("Story Mode director-mode-load error: " + ex.Message);
+            }
+        }
+
+        private void RefreshStoryModeDirectorStatus()
+        {
+            DirectorModeUnlocks director = storyModeEditableDocument!.DirectorModeUnlocks;
+            StoryModeDirectorStatusLabel.Text = "Director Mode: " +
+                string.Join(", ", director.Progress.Select(p => $"{p.Title} {p.Unlocked}/{p.Total}"));
+            StoryModeDirectorUnlockAllButton.IsEnabled = !director.AllUnlocked;
+        }
+
+        private void StoryModeDirectorUnlockAllButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (storyModeEditableDocument == null)
+                return;
+            try
+            {
+                storyModeEditableDocument.DirectorModeUnlocks.UnlockAll();
+                RefreshStoryModeDirectorStatus();
+                StoryModeActionResultLabel.Text = "Applied (not yet exported): every Director Mode actor is now unlocked.";
+                Log("Story Mode: unlocked every Director Mode actor in memory.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Unlock all Director Mode actors failed: " + ex.Message;
+                Log("Story Mode director-mode-unlock-all error: " + ex.Message);
+            }
+        }
+
+        private void LoadStoryModeFlightSchoolList()
+        {
+            StoryModeFlightLessonCombo.Items.Clear();
+            StoryModeFlightLessonCombo.IsEnabled = false;
+            StoryModeFlightMedalCombo.IsEnabled = false;
+            StoryModeFlightMedalButton.IsEnabled = false;
+
+            if (storyModeEditableDocument == null)
+                return;
+            try
+            {
+                foreach (FlightLesson l in storyModeEditableDocument.FlightLessons)
+                    StoryModeFlightLessonCombo.Items.Add($"{l.Name} ({FlightLesson.Medals[l.Medal]})");
+                StoryModeFlightLessonCombo.IsEnabled = StoryModeFlightLessonCombo.Items.Count > 0;
+                StoryModeFlightMedalCombo.IsEnabled = StoryModeFlightLessonCombo.IsEnabled;
+                if (StoryModeFlightLessonCombo.IsEnabled)
+                    StoryModeFlightLessonCombo.SelectedIndex = 0;
+                RefreshStoryModeFlightSchoolStatus();
+            }
+            catch (Exception ex)
+            {
+                Log("Story Mode flight-school-load error: " + ex.Message);
+            }
+        }
+
+        private FlightLesson? SelectedStoryModeFlightLesson()
+        {
+            int index = StoryModeFlightLessonCombo.SelectedIndex;
+            IReadOnlyList<FlightLesson>? lessons = storyModeEditableDocument?.FlightLessons;
+            return lessons != null && index >= 0 && index < lessons.Count ? lessons[index] : null;
+        }
+
+        private void StoryModeFlightLessonCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e) => RefreshStoryModeFlightSchoolStatus();
+
+        private void RefreshStoryModeFlightSchoolStatus()
+        {
+            FlightLesson? lesson = SelectedStoryModeFlightLesson();
+            StoryModeFlightMedalButton.IsEnabled = lesson != null;
+            if (lesson != null)
+                StoryModeFlightMedalCombo.SelectedIndex = lesson.Medal;
+        }
+
+        private void StoryModeFlightMedalButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            FlightLesson? lesson = SelectedStoryModeFlightLesson();
+            int medal = StoryModeFlightMedalCombo.SelectedIndex;
+            if (lesson == null || medal < 0)
+                return;
+            try
+            {
+                lesson.Medal = medal;
+                int selected = StoryModeFlightLessonCombo.SelectedIndex;
+                StoryModeFlightLessonCombo.Items.Clear();
+                foreach (FlightLesson l in storyModeEditableDocument!.FlightLessons)
+                    StoryModeFlightLessonCombo.Items.Add($"{l.Name} ({FlightLesson.Medals[l.Medal]})");
+                StoryModeFlightLessonCombo.SelectedIndex = selected;
+                StoryModeActionResultLabel.Text = $"Applied (not yet exported): {lesson.Name} -> {FlightLesson.Medals[medal]}.";
+                Log($"Story Mode: set Flight School '{lesson.Name}' medal to {FlightLesson.Medals[medal]} in memory.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Set medal failed: " + ex.Message;
+                Log("Story Mode flight-school-medal error: " + ex.Message);
             }
         }
 

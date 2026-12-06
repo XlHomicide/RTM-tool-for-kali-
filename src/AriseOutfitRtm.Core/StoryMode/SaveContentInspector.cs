@@ -19,8 +19,11 @@ namespace AriseOutfitRtm.Core.StoryMode
     /// slots, the fifteen ownable businesses, and every collectible set the
     /// save tracks (letter scraps, spaceship parts, epsilon tracts, nuclear
     /// waste, submarine pieces, under-the-bridge, knife flights, For Sale
-    /// signs, monkey mosaics, peyote, parachute jumps, stunt jumps) are now
-    /// genuinely readable/writable (<see cref="GtaVPs4SaveDocument"/>).
+    /// signs, monkey mosaics, peyote, parachute jumps, stunt jumps), every
+    /// character's Ammu-Nation weapon unlocks, clothing ownership (by kind,
+    /// per character), Director Mode's four actor-unlock groups, and every
+    /// Flight School lesson's medal are now genuinely readable/writable
+    /// (<see cref="GtaVPs4SaveDocument"/>).
     ///
     /// What is still NOT solved, and why:
     ///  - The PS4 console's OWN save-container wrapper (its per-console/account
@@ -29,8 +32,7 @@ namespace AriseOutfitRtm.Core.StoryMode
     ///    a save that has already had that layer removed (e.g. via Apollo Save
     ///    Tool or Save Mounter on your own jailbroken PS4) - it does not invent
     ///    that key either.
-    ///  - Strangers and Freaks missions, clothing ownership, Director Mode
-    ///    unlocks and Flight School are not implemented yet: these need a
+    ///  - Strangers and Freaks missions are not implemented yet: this needs a
     ///    further port of the RAGE PSO tree walker than this round covered,
     ///    not a missing key. That is an engineering gap, tracked honestly
     ///    below, not a cryptographic one.
@@ -64,7 +66,11 @@ namespace AriseOutfitRtm.Core.StoryMode
         /// <summary>True: every collectible set the save tracks is implemented and tested.</summary>
         public bool CollectibleEditingSupported => true;
 
-        /// <summary>Still not implemented: Strangers and Freaks, clothing ownership, Director Mode, Flight School.</summary>
+        /// <summary>True: Ammu-Nation weapon unlocks, clothing ownership, Director Mode and Flight School medals
+        /// are implemented and tested.</summary>
+        public bool UnlockEditingSupported => true;
+
+        /// <summary>Still not implemented: Strangers and Freaks missions.</summary>
         public bool FullProgressionEditingSupported => false;
 
         public string BlockerReason { get; init; } =
@@ -72,12 +78,13 @@ namespace AriseOutfitRtm.Core.StoryMode
             "flying, driving, lung capacity), the story missions (completion, order, the matching " +
             "FL_CO_ stat), the 100% checklist, every catalogued weapon (ownership, ammo, attachments, " +
             "tint), the six safehouse garages, the hangar/dock/helipad vehicle slots, the fifteen " +
-            "ownable businesses, and every collectible set the save tracks are implemented and tested " +
-            "below, using a verified AES key and block layout for GTA V's PS3/PS4 save content (see " +
-            "THIRD_PARTY_LICENSES). Those editors need a save that has already had the PS4 console's " +
-            "own save-container wrapper removed (its per-console/account key is still not public) - " +
-            "e.g. via Apollo Save Tool or Save Mounter on your own jailbroken PS4. Strangers and " +
-            "Freaks missions, clothing ownership, Director Mode unlocks and Flight School are not " +
+            "ownable businesses, every collectible set the save tracks, each character's Ammu-Nation " +
+            "weapon unlocks, clothing ownership by kind, Director Mode's actor-unlock groups and every " +
+            "Flight School lesson's medal are implemented and tested below, using a verified AES key " +
+            "and block layout for GTA V's PS3/PS4 save content (see THIRD_PARTY_LICENSES). Those " +
+            "editors need a save that has already had the PS4 console's own save-container wrapper " +
+            "removed (its per-console/account key is still not public) - e.g. via Apollo Save Tool or " +
+            "Save Mounter on your own jailbroken PS4. Strangers and Freaks missions are not " +
             "implemented yet - that needs a further save-structure port, not a missing key, and is " +
             "the next step. A vehicle's named body parts, liveries, suspension and horn need a large " +
             "per-model data table this project has not ported yet; its paint, plate, window tint and " +

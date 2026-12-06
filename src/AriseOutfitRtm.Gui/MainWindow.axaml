@@ -502,6 +502,58 @@
                       Click="StoryModeCollectibleNoneButton_Click" Margin="0,0,6,6" />
             </WrapPanel>
 
+            <TextBlock DockPanel.Dock="Top" Text="Unlockable content (verified-editable)" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <TextBlock DockPanel.Dock="Left" Text="Ammu-Nation unlock:" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12" />
+              <ComboBox Name="StoryModeWeaponUnlockCharacterCombo" Width="110" SelectedIndex="0" IsEnabled="False"
+                        SelectionChanged="StoryModeWeaponUnlockPicker_SelectionChanged">
+                <ComboBoxItem Content="Michael" />
+                <ComboBoxItem Content="Franklin" />
+                <ComboBoxItem Content="Trevor" />
+              </ComboBox>
+              <ComboBox Name="StoryModeWeaponUnlockCombo" Margin="6,0,0,0" HorizontalAlignment="Stretch" IsEnabled="False"
+                        SelectionChanged="StoryModeWeaponUnlockPicker_SelectionChanged" />
+            </DockPanel>
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+              <TextBlock Name="StoryModeWeaponUnlockStatusLabel" Text="—" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,6" />
+              <Button Name="StoryModeWeaponUnlockToggleButton" Content="Toggle unlocked" IsEnabled="False"
+                      Click="StoryModeWeaponUnlockToggleButton_Click" Margin="0,0,6,6" />
+            </WrapPanel>
+
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <TextBlock DockPanel.Dock="Left" Text="Wardrobe:" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12" />
+              <ComboBox Name="StoryModeWardrobeCombo" HorizontalAlignment="Stretch" IsEnabled="False"
+                        SelectionChanged="StoryModeWardrobeCombo_SelectionChanged" />
+            </DockPanel>
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+              <TextBlock Name="StoryModeWardrobeStatusLabel" Text="—" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,6" />
+              <Button Name="StoryModeWardrobeOwnAllButton" Content="Own all offered items" IsEnabled="False"
+                      Click="StoryModeWardrobeOwnAllButton_Click" Margin="0,0,6,6" />
+            </WrapPanel>
+
+            <TextBlock DockPanel.Dock="Top" Name="StoryModeDirectorStatusLabel" Text="Director Mode: —" FontSize="12" Margin="0,0,0,6" TextWrapping="Wrap" />
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+              <Button Name="StoryModeDirectorUnlockAllButton" Content="Unlock all Director Mode actors" IsEnabled="False"
+                      Click="StoryModeDirectorUnlockAllButton_Click" Margin="0,0,6,6" />
+            </WrapPanel>
+
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <TextBlock DockPanel.Dock="Left" Text="Flight School lesson:" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12" />
+              <ComboBox Name="StoryModeFlightLessonCombo" HorizontalAlignment="Stretch" IsEnabled="False"
+                        SelectionChanged="StoryModeFlightLessonCombo_SelectionChanged" />
+            </DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+              <TextBlock DockPanel.Dock="Left" Text="Medal:" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12" />
+              <Button DockPanel.Dock="Right" Name="StoryModeFlightMedalButton" Content="Set medal" IsEnabled="False"
+                      Click="StoryModeFlightMedalButton_Click" Margin="6,0,0,0" />
+              <ComboBox Name="StoryModeFlightMedalCombo" HorizontalAlignment="Stretch" IsEnabled="False">
+                <ComboBoxItem Content="None" />
+                <ComboBoxItem Content="Bronze" />
+                <ComboBoxItem Content="Silver" />
+                <ComboBoxItem Content="Gold" />
+              </ComboBox>
+            </DockPanel>
+
             <WrapPanel DockPanel.Dock="Top">
               <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Strangers &amp; Freaks — locked" FontSize="11" Foreground="Gray" /></Border>
             </WrapPanel>

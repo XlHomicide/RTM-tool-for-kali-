@@ -33,7 +33,13 @@ is adapted from two third-party, publicly available sources:
    comment and SaveContentInspector.cs for what this limits), and the
    collectible-set storage layout, bit-packing and collectible location list
    (Collectibles.cs - ported from Features/Collectibles.cs and
-   Data/CollectibleLocations.txt). As of this port the upstream repository
+   Data/CollectibleLocations.txt), and the Ammu-Nation weapon-unlock bitset
+   layout and unlock-number catalog, the COMPONENTS_ARRAY clothing-ownership
+   layout, the DIRECTOR_SAVED_STRUCT actor-unlock bitsets, and the
+   PilotSchoolArray Flight School lesson/medal layout (Unlocks.cs - ported
+   from Features/Unlocks.cs; the upstream lesson-name list this file's
+   HumanizeLessonName helper stands in for was not ported - see that
+   method's doc comment). As of this port the upstream repository
    had been restructured to src/SaveEditor.GtaV/ (originally a flat
    top-level layout); the file paths above are relative to that folder.
    This source targets GTA V's PC save format; the PS4-specific outer header and

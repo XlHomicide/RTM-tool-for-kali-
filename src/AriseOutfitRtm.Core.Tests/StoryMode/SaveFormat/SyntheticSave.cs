@@ -26,7 +26,12 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
         {
             int32Overrides ??= new Dictionary<string, int>();
 
+            // SP{c}_WEAP_UNLOCK_0..2 are the Ammu-Nation unlock bitsets WeaponUnlocks.cs reads (unlock numbers
+            // 0-95 cover every catalogued weapon, max used number is 68).
             List<string> int32Names = new(RequiredInt32Stats) { "NUM_HIDDEN_PACKAGES_0" };
+            for (int c = 0; c < 3; c++)
+                for (int t = 0; t < 3; t++)
+                    int32Names.Add($"SP{c}_WEAP_UNLOCK_{t}");
             for (int i = 0; i < 10; i++)
                 int32Names.Add($"PADDING_INT_STAT_{i}");
 
@@ -46,7 +51,11 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
                 uint64Names.Add($"PADDING_U64_STAT_{i}");
 
             byte[] int32Table = BuildTable(int32Names, 8, (name, span) =>
-                BinaryPrimitives.WriteInt32BigEndian(span, int32Overrides.TryGetValue(name, out int v) ? v : StableSeedInt(name)));
+                BinaryPrimitives.WriteInt32BigEndian(span, int32Overrides.TryGetValue(name, out int v) ? v :
+                    // SP0_WEAP_UNLOCK_0 bit 1 = unlock number 1 = WEAPON_PISTOL, unlocked for Michael only.
+                    name == "SP0_WEAP_UNLOCK_0" ? 0b10 :
+                    name.StartsWith("SP") && name.Contains("_WEAP_UNLOCK_") ? 0 :
+                    StableSeedInt(name)));
 
             byte[] floatTable = BuildTable(floatNames, 8, (name, span) =>
                 BinaryPrimitives.WriteSingleBigEndian(span, name == "TOTAL_PROGRESS_MADE" ? 42.5f : StableSeedInt(name) % 100));
@@ -169,8 +178,32 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
         private static readonly int StuntJumpsOffset = CollectiblesRegionOffset + ForSaleSignsFieldSize;
         private static readonly int CollectiblesRegionLength = ForSaleSignsFieldSize + StuntJumpsStructSize;
 
+        // WARDROBE: Unlocks.cs's Wardrobe.Load reads COMPONENTS_ARRAY -> SP0/SP1/SP2 -> one-or-more clothing-group
+        // structs, each with an AVAILABLE/ACQUIRED SInt bitset. One group ("TORSO0") per character is enough to
+        // exercise the real code; real saves have many more groups, all read the same way.
+        private const int WardrobeGroupSize = 8, WardrobeCharacterSize = WardrobeGroupSize;
+        private static readonly int ComponentsArraySize = 3 * WardrobeCharacterSize;
+        private static readonly int WardrobeRegionOffset = CollectiblesRegionOffset + CollectiblesRegionLength;
+
+        // DIRECTOR MODE: Unlocks.cs's DirectorModeUnlocks.Load reads DIRECTOR_SAVED_STRUCT's 4 bitset fields.
+        private const int DirectorStructSize = 16;
+        private static readonly int DirectorRegionOffset = WardrobeRegionOffset + ComponentsArraySize;
+
+        // FLIGHT SCHOOL: Unlocks.cs's FlightSchool.Load reads PilotSchoolArray -> structPilotSchool_p1 -> 12
+        // lesson structs, each with eMedal and HasPassedLesson SInt fields.
+        private static readonly string[] FlightLessonFields =
+        {
+            "PSC_Takeoff", "PSC_Landing", "PSC_Inverted", "PSC_Knifing", "PSC_loopTheLoop", "PSC_FlyLow",
+            "PSC_DaringLanding", "PSC_planeCourse", "PSC_heliCourse", "PSC_heliSpeedRun",
+            "PSC_parachuteOntoTarget", "PSC_chuteOntoMovingTarg",
+        };
+        private const int LessonStructSize = 8;
+        private static readonly int PilotSchoolP1Size = FlightLessonFields.Length * LessonStructSize;
+        private static readonly int PilotSchoolArraySize = PilotSchoolP1Size;
+        private static readonly int FlightRegionOffset = DirectorRegionOffset + DirectorStructSize;
+
         /// <summary>The true extent of g_savedGlobals (R3) this synthetic schema uses.</summary>
-        public static readonly int ScriptDataRegionLength = CollectiblesRegionOffset + CollectiblesRegionLength;
+        public static readonly int ScriptDataRegionLength = FlightRegionOffset + PilotSchoolArraySize;
 
         // GARAGES: 6 safehouse garages x 2 parking spaces (Garages.cs). This hangs directly off the PSO root
         // (0x72194FCC), a sibling of g_savedGlobals, not inside it - so it is appended after g_savedGlobals in
@@ -199,12 +232,30 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
             PropertyListHash = 0x1000000F, PropertyEntryHash = 0x10000010, VehicleDataHash = 0x10000011,
             PropVehicleSlotsHash = 0x10000012, PropVehicleEntryHash = 0x10000013, GarageRootHash = 0x10000014,
             GarageListHash = 0x10000015, GarageEntryHash = 0x10000016, GarageSlotsHash = 0x10000017,
-            VehicleEntryHash = 0x10000018, LookHash = 0x10000019, StuntJumpsStructHash = 0x1000001A;
+            VehicleEntryHash = 0x10000018, LookHash = 0x10000019, StuntJumpsStructHash = 0x1000001A,
+            ComponentsArrayHash = 0x1000001B, WardrobeCharacterHash = 0x1000001C, WardrobeGroupHash = 0x1000001D,
+            DirectorStructHash = 0x1000001E, PilotSchoolArrayHash = 0x1000001F, PilotSchoolP1Hash = 0x10000020,
+            LessonHash = 0x10000021;
 
         // Collectibles.cs field name hashes (exact-case, computed at runtime like Properties.cs's PropertyFieldNames).
         private static readonly uint ForSaleSignsField = GtaHash.JoaatExactCase("FOR_SALE_SIGN_DESTROYED_FLAGS");
         private static readonly uint StuntJumpsStructField = GtaHash.JoaatExactCase("STUNT_JUMPS_SAVED_STRUCT");
         private static readonly uint StuntJumpsCountField = GtaHash.JoaatExactCase("STUNT_JUMPS_iStuntJumpsCompleted");
+
+        // Unlocks.cs field name hashes (exact-case).
+        private static readonly uint ComponentsArrayField = GtaHash.JoaatExactCase("COMPONENTS_ARRAY");
+        private static readonly uint Torso0Field = GtaHash.JoaatExactCase("TORSO0");
+        private static readonly uint AvailableField = GtaHash.JoaatExactCase("AVAILABLE");
+        private static readonly uint AcquiredField = GtaHash.JoaatExactCase("ACQUIRED");
+        private static readonly uint DirectorStructField = GtaHash.JoaatExactCase("DIRECTOR_SAVED_STRUCT");
+        private static readonly uint StoryUnlockField = GtaHash.JoaatExactCase("BitsetCharacterStoryUnlock");
+        private static readonly uint HeistUnlockField = GtaHash.JoaatExactCase("BitsetCharacterHeistUnlock");
+        private static readonly uint SpecialUnlockField = GtaHash.JoaatExactCase("BitsetCharacterSpecialUnlock");
+        private static readonly uint AnimalUnlockField = GtaHash.JoaatExactCase("BitsetCharacterAnimalUnlock");
+        private const uint PilotSchoolArrayField = 0x93E8FC1E; // FlightSchool.cs
+        private static readonly uint StructPilotSchoolP1Field = GtaHash.JoaatExactCase("structPilotSchool_p1");
+        private static readonly uint EMedalField = GtaHash.JoaatExactCase("eMedal");
+        private static readonly uint HasPassedLessonField = GtaHash.JoaatExactCase("HasPassedLesson");
 
         // Field name hashes StoryMissions.cs / Checklist.cs look for; must match those exactly.
         private const uint G1 = 0x4B041FD7, G2 = 0x77714C97, G3 = 0x412DDFE6; // CompletionOrder.ScriptDataPath
@@ -330,7 +381,28 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
             BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(CollectiblesRegionOffset), 0b101);
             BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(StuntJumpsOffset), 3);
 
+            // WARDROBE: one TORSO0 group per character - Michael owns 1 of 2 offered, Franklin owns both, Trevor owns none.
+            WriteWardrobeGroup(region, WardrobeRegionOffset + 0 * WardrobeCharacterSize, available: 3, acquired: 1);
+            WriteWardrobeGroup(region, WardrobeRegionOffset + 1 * WardrobeCharacterSize, available: 3, acquired: 3);
+            WriteWardrobeGroup(region, WardrobeRegionOffset + 2 * WardrobeCharacterSize, available: 3, acquired: 0);
+
+            // DIRECTOR MODE: nothing unlocked yet.
+            BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(DirectorRegionOffset), 0);
+            BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(DirectorRegionOffset + 4), 0);
+            BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(DirectorRegionOffset + 8), 0);
+            BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(DirectorRegionOffset + 12), 0);
+
+            // FLIGHT SCHOOL: Takeoff already passed with a silver medal; the rest untouched.
+            BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(FlightRegionOffset), 2); // eMedal
+            BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(FlightRegionOffset + 4), 1); // HasPassedLesson
+
             return region;
+        }
+
+        private static void WriteWardrobeGroup(byte[] region, int at, int available, int acquired)
+        {
+            BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(at), available);
+            BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(at + 4), acquired);
         }
 
         private static void WriteVehicleEntry(byte[] region, int at, bool occupied)
@@ -435,7 +507,10 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
                     EncodeSchemaField(PropertyDataField, PsoType.Structure, 0, PropertyDataOffset, PropertyDataHash),
                     EncodeSchemaField(VehicleDataField, PsoType.Structure, 0, VehicleDataOffset, VehicleDataHash),
                     EncodeSchemaField(ForSaleSignsField, PsoType.SInt, 0, CollectiblesRegionOffset, 0),
-                    EncodeSchemaField(StuntJumpsStructField, PsoType.Structure, 0, StuntJumpsOffset, StuntJumpsStructHash))),
+                    EncodeSchemaField(StuntJumpsStructField, PsoType.Structure, 0, StuntJumpsOffset, StuntJumpsStructHash),
+                    EncodeSchemaField(ComponentsArrayField, PsoType.Structure, 0, WardrobeRegionOffset, ComponentsArrayHash),
+                    EncodeSchemaField(DirectorStructField, PsoType.Structure, 0, DirectorRegionOffset, DirectorStructHash),
+                    EncodeSchemaField(PilotSchoolArrayField, PsoType.Structure, 0, FlightRegionOffset, PilotSchoolArrayHash))),
                 (TableHash, EncodeStructBody(ChecklistEntryCount * ChecklistEntryStride, Enumerable.Range(0, ChecklistEntryCount)
                     .Select(i => EncodeSchemaField((uint)(0xAAAA0000 + i), PsoType.Structure, 0, i * ChecklistEntryStride, EntryHash))
                     .ToArray())),
@@ -534,6 +609,28 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
                     EncodeSchemaField(L87A3, PsoType.UShort, 0, 42, 0))),
                 (StuntJumpsStructHash, EncodeStructBody(StuntJumpsStructSize,
                     EncodeSchemaField(StuntJumpsCountField, PsoType.SInt, 0, 0, 0))),
+                (ComponentsArrayHash, EncodeStructBody(ComponentsArraySize,
+                    EncodeSchemaField(GtaHash.JoaatExactCase("SP0"), PsoType.Structure, 0, 0 * WardrobeCharacterSize, WardrobeCharacterHash),
+                    EncodeSchemaField(GtaHash.JoaatExactCase("SP1"), PsoType.Structure, 0, 1 * WardrobeCharacterSize, WardrobeCharacterHash),
+                    EncodeSchemaField(GtaHash.JoaatExactCase("SP2"), PsoType.Structure, 0, 2 * WardrobeCharacterSize, WardrobeCharacterHash))),
+                (WardrobeCharacterHash, EncodeStructBody(WardrobeCharacterSize,
+                    EncodeSchemaField(Torso0Field, PsoType.Structure, 0, 0, WardrobeGroupHash))),
+                (WardrobeGroupHash, EncodeStructBody(WardrobeGroupSize,
+                    EncodeSchemaField(AvailableField, PsoType.SInt, 0, 0, 0),
+                    EncodeSchemaField(AcquiredField, PsoType.SInt, 0, 4, 0))),
+                (DirectorStructHash, EncodeStructBody(DirectorStructSize,
+                    EncodeSchemaField(StoryUnlockField, PsoType.SInt, 0, 0, 0),
+                    EncodeSchemaField(HeistUnlockField, PsoType.SInt, 0, 4, 0),
+                    EncodeSchemaField(SpecialUnlockField, PsoType.SInt, 0, 8, 0),
+                    EncodeSchemaField(AnimalUnlockField, PsoType.SInt, 0, 12, 0))),
+                (PilotSchoolArrayHash, EncodeStructBody(PilotSchoolArraySize,
+                    EncodeSchemaField(StructPilotSchoolP1Field, PsoType.Structure, 0, 0, PilotSchoolP1Hash))),
+                (PilotSchoolP1Hash, EncodeStructBody(PilotSchoolP1Size, Enumerable.Range(0, FlightLessonFields.Length)
+                    .Select(i => EncodeSchemaField(GtaHash.JoaatExactCase(FlightLessonFields[i]), PsoType.Structure, 0, i * LessonStructSize, LessonHash))
+                    .ToArray())),
+                (LessonHash, EncodeStructBody(LessonStructSize,
+                    EncodeSchemaField(EMedalField, PsoType.SInt, 0, 0, 0),
+                    EncodeSchemaField(HasPassedLessonField, PsoType.SInt, 0, 4, 0))),
             ];
 
             int indexSize = 4 + structs.Length * 8;
