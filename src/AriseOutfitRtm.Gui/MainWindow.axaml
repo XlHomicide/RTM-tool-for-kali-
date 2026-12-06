@@ -476,6 +476,32 @@
               </ComboBox>
             </DockPanel>
 
+            <TextBlock DockPanel.Dock="Top" Text="Collectibles (verified-editable)" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <TextBlock DockPanel.Dock="Left" Text="Kind:" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12" />
+              <ComboBox Name="StoryModeCollectibleCombo" HorizontalAlignment="Stretch" IsEnabled="False"
+                        SelectionChanged="StoryModeCollectibleCombo_SelectionChanged" />
+            </DockPanel>
+            <TextBlock DockPanel.Dock="Top" Name="StoryModeCollectibleStatusLabel" Text="—" FontSize="12" Margin="0,0,0,6" />
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <TextBlock DockPanel.Dock="Left" Text="Item:" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12" />
+              <Button DockPanel.Dock="Right" Name="StoryModeCollectibleToggleButton" Content="Toggle collected" IsEnabled="False"
+                      Click="StoryModeCollectibleToggleButton_Click" Margin="6,0,0,0" />
+              <ComboBox Name="StoryModeCollectibleItemCombo" HorizontalAlignment="Stretch" IsEnabled="False" />
+            </DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <TextBlock DockPanel.Dock="Left" Text="Count (count-only kinds):" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12" />
+              <Button DockPanel.Dock="Right" Name="StoryModeCollectibleSetCountButton" Content="Set count" IsEnabled="False"
+                      Click="StoryModeCollectibleSetCountButton_Click" Margin="6,0,0,0" />
+              <TextBox Name="StoryModeCollectibleCountBox" Watermark="e.g. 50" IsEnabled="False" />
+            </DockPanel>
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+              <Button Name="StoryModeCollectibleAllButton" Content="Collect all" IsEnabled="False"
+                      Click="StoryModeCollectibleAllButton_Click" Margin="0,0,6,6" />
+              <Button Name="StoryModeCollectibleNoneButton" Content="Reset all" IsEnabled="False"
+                      Click="StoryModeCollectibleNoneButton_Click" Margin="0,0,6,6" />
+            </WrapPanel>
+
             <WrapPanel DockPanel.Dock="Top">
               <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Strangers &amp; Freaks — locked" FontSize="11" Foreground="Gray" /></Border>
             </WrapPanel>

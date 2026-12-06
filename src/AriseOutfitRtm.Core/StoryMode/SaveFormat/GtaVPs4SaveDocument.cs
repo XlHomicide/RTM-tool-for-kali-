@@ -73,6 +73,11 @@ namespace AriseOutfitRtm.Core.StoryMode.SaveFormat
         /// <summary>The businesses the characters can own.</summary>
         public IReadOnlyList<Property> Properties => properties ??= Property.Load(Pso);
 
+        private Collectibles? collectibles;
+
+        /// <summary>Letter scraps, spaceship parts, stunt jumps and the save's other collectible sets.</summary>
+        public Collectibles Collectibles => collectibles ??= Collectibles.Load(Pso, Stats, ChecklistOrNull());
+
         public string Title
         {
             get => file.Title;

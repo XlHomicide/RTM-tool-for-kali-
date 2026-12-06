@@ -1769,7 +1769,8 @@ namespace AriseOutfitRtm.Gui
                 LoadStoryModeGarageList();
                 LoadStoryModePropertyVehicleList();
                 LoadStoryModePropertyList();
-                Log($"Story Mode: loaded '{path}' for money/stats/mission/weapon/vehicle/property editing.");
+                LoadStoryModeCollectibleList();
+                Log($"Story Mode: loaded '{path}' for money/stats/mission/weapon/vehicle/property/collectible editing.");
             }
             catch (Exception ex)
             {
@@ -1781,6 +1782,7 @@ namespace AriseOutfitRtm.Gui
                 LoadStoryModeGarageList();
                 LoadStoryModePropertyVehicleList();
                 LoadStoryModePropertyList();
+                LoadStoryModeCollectibleList();
                 Log("Story Mode editable-load error: " + ex.Message);
             }
         }
@@ -2614,6 +2616,180 @@ namespace AriseOutfitRtm.Gui
             {
                 StoryModeActionResultLabel.Text = "Apply owner failed: " + ex.Message;
                 Log("Story Mode property-owner error: " + ex.Message);
+            }
+        }
+
+        // ---- Story Mode Studio: collectibles editor -----------------------------
+        // Reads and writes the save's real collectible sets (letter scraps, spaceship
+        // parts, For Sale signs, stunt jumps, ...) via Collectibles/CollectibleSet
+        // (AriseOutfitRtm.Core.StoryMode.SaveFormat).
+
+        private void LoadStoryModeCollectibleList()
+        {
+            StoryModeCollectibleCombo.Items.Clear();
+            StoryModeCollectibleCombo.IsEnabled = false;
+            RefreshStoryModeCollectibleStatus();
+
+            if (storyModeEditableDocument == null)
+                return;
+            try
+            {
+                foreach (CollectibleSet s in storyModeEditableDocument.Collectibles)
+                    StoryModeCollectibleCombo.Items.Add(CollectibleComboText(s));
+                StoryModeCollectibleCombo.IsEnabled = StoryModeCollectibleCombo.Items.Count > 0;
+                if (StoryModeCollectibleCombo.IsEnabled)
+                    StoryModeCollectibleCombo.SelectedIndex = 0;
+                RefreshStoryModeCollectibleStatus();
+            }
+            catch (Exception ex)
+            {
+                StoryModeCollectibleStatusLabel.Text = "Collectible data unavailable for this save: " + ex.Message;
+                Log("Story Mode collectible-load error: " + ex.Message);
+            }
+        }
+
+        private static string CollectibleComboText(CollectibleSet s) => $"{s.Name} ({s.Collected}/{s.Total})";
+
+        private CollectibleSet? SelectedStoryModeCollectibleSet()
+        {
+            int index = StoryModeCollectibleCombo.SelectedIndex;
+            Collectibles? sets = storyModeEditableDocument?.Collectibles;
+            return sets != null && index >= 0 && index < sets.Count ? sets[index] : null;
+        }
+
+        private void StoryModeCollectibleCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            CollectibleSet? set = SelectedStoryModeCollectibleSet();
+            StoryModeCollectibleItemCombo.Items.Clear();
+            if (set != null && !set.CountOnly)
+                foreach (CollectibleItem item in set.Items)
+                    StoryModeCollectibleItemCombo.Items.Add($"#{item.Number}" + (item.Location != null ? " (location known)" : ""));
+            StoryModeCollectibleItemCombo.IsEnabled = StoryModeCollectibleItemCombo.Items.Count > 0;
+            if (StoryModeCollectibleItemCombo.IsEnabled)
+                StoryModeCollectibleItemCombo.SelectedIndex = 0;
+            RefreshStoryModeCollectibleStatus();
+        }
+
+        private void RefreshStoryModeCollectibleStatus()
+        {
+            CollectibleSet? set = SelectedStoryModeCollectibleSet();
+            if (set == null)
+            {
+                StoryModeCollectibleStatusLabel.Text = "—";
+                StoryModeCollectibleToggleButton.IsEnabled = false;
+                StoryModeCollectibleCountBox.IsEnabled = false;
+                StoryModeCollectibleSetCountButton.IsEnabled = false;
+                StoryModeCollectibleAllButton.IsEnabled = false;
+                StoryModeCollectibleNoneButton.IsEnabled = false;
+                return;
+            }
+            StoryModeCollectibleStatusLabel.Text = set.CountOnly
+                ? $"{set.Collected} of {set.Total} done (count only - the save does not track which ones)."
+                : $"{set.Collected} of {set.Total} collected.";
+            StoryModeCollectibleToggleButton.IsEnabled = !set.CountOnly && StoryModeCollectibleItemCombo.SelectedIndex >= 0;
+            StoryModeCollectibleCountBox.IsEnabled = set.CountOnly;
+            StoryModeCollectibleSetCountButton.IsEnabled = set.CountOnly;
+            StoryModeCollectibleAllButton.IsEnabled = true;
+            StoryModeCollectibleNoneButton.IsEnabled = true;
+        }
+
+        /// <summary>Rebuilds the kind combo's text (to reflect count changes) while keeping the selection.</summary>
+        private void RefreshStoryModeCollectibleComboLabels()
+        {
+            Collectibles? sets = storyModeEditableDocument?.Collectibles;
+            if (sets == null)
+                return;
+            int selected = StoryModeCollectibleCombo.SelectedIndex;
+            StoryModeCollectibleCombo.Items.Clear();
+            foreach (CollectibleSet s in sets)
+                StoryModeCollectibleCombo.Items.Add(CollectibleComboText(s));
+            StoryModeCollectibleCombo.SelectedIndex = selected >= 0 && selected < sets.Count ? selected : -1;
+        }
+
+        private void StoryModeCollectibleToggleButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            CollectibleSet? set = SelectedStoryModeCollectibleSet();
+            int itemIndex = StoryModeCollectibleItemCombo.SelectedIndex;
+            if (set == null || set.CountOnly || itemIndex < 0 || itemIndex >= set.Items.Count)
+                return;
+            try
+            {
+                CollectibleItem item = set.Items[itemIndex];
+                item.Collected = !item.Collected;
+                RefreshStoryModeCollectibleComboLabels();
+                RefreshStoryModeCollectibleStatus();
+                StoryModeActionResultLabel.Text = $"Applied (not yet exported): {set.Name} #{item.Number} -> {(item.Collected ? "collected" : "not collected")}.";
+                Log($"Story Mode: toggled {set.Kind} item #{item.Number} in memory.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Toggle collectible failed: " + ex.Message;
+                Log("Story Mode collectible-toggle error: " + ex.Message);
+            }
+        }
+
+        private void StoryModeCollectibleSetCountButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            CollectibleSet? set = SelectedStoryModeCollectibleSet();
+            if (set == null || !set.CountOnly)
+                return;
+            if (!int.TryParse(StoryModeCollectibleCountBox.Text?.Trim(), out int count))
+            {
+                StoryModeActionResultLabel.Text = "Enter a whole number for the count.";
+                return;
+            }
+            try
+            {
+                set.SetCount(count);
+                RefreshStoryModeCollectibleComboLabels();
+                RefreshStoryModeCollectibleStatus();
+                StoryModeActionResultLabel.Text = $"Applied (not yet exported): {set.Name} -> {count}/{set.Total}.";
+                Log($"Story Mode: set {set.Kind} count to {count} in memory.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Set count failed: " + ex.Message;
+                Log("Story Mode collectible-count error: " + ex.Message);
+            }
+        }
+
+        private void StoryModeCollectibleAllButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            CollectibleSet? set = SelectedStoryModeCollectibleSet();
+            if (set == null)
+                return;
+            try
+            {
+                set.SetAll(true);
+                RefreshStoryModeCollectibleComboLabels();
+                RefreshStoryModeCollectibleStatus();
+                StoryModeActionResultLabel.Text = $"Applied (not yet exported): {set.Name} -> all {set.Total} collected.";
+                Log($"Story Mode: collected all of {set.Kind} in memory.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Collect all failed: " + ex.Message;
+                Log("Story Mode collectible-all error: " + ex.Message);
+            }
+        }
+
+        private void StoryModeCollectibleNoneButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            CollectibleSet? set = SelectedStoryModeCollectibleSet();
+            if (set == null)
+                return;
+            try
+            {
+                set.SetAll(false);
+                RefreshStoryModeCollectibleComboLabels();
+                RefreshStoryModeCollectibleStatus();
+                StoryModeActionResultLabel.Text = $"Applied (not yet exported): {set.Name} -> reset to 0/{set.Total}.";
+                Log($"Story Mode: reset all of {set.Kind} in memory.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Reset all failed: " + ex.Message;
+                Log("Story Mode collectible-reset error: " + ex.Message);
             }
         }
 

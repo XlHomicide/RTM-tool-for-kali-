@@ -16,8 +16,11 @@ namespace AriseOutfitRtm.Core.StoryMode
     /// all three protagonists, the six safehouse garages' twelve parking
     /// spaces (vehicle, paint, plate, window tint, wheels/upgrades where the
     /// car's own kit layout is known), the nine hangar/dock/helipad vehicle
-    /// slots, and the fifteen ownable businesses are now genuinely
-    /// readable/writable (<see cref="GtaVPs4SaveDocument"/>).
+    /// slots, the fifteen ownable businesses, and every collectible set the
+    /// save tracks (letter scraps, spaceship parts, epsilon tracts, nuclear
+    /// waste, submarine pieces, under-the-bridge, knife flights, For Sale
+    /// signs, monkey mosaics, peyote, parachute jumps, stunt jumps) are now
+    /// genuinely readable/writable (<see cref="GtaVPs4SaveDocument"/>).
     ///
     /// What is still NOT solved, and why:
     ///  - The PS4 console's OWN save-container wrapper (its per-console/account
@@ -26,7 +29,8 @@ namespace AriseOutfitRtm.Core.StoryMode
     ///    a save that has already had that layer removed (e.g. via Apollo Save
     ///    Tool or Save Mounter on your own jailbroken PS4) - it does not invent
     ///    that key either.
-    ///  - Strangers and Freaks missions are not implemented yet: that needs a
+    ///  - Strangers and Freaks missions, clothing ownership, Director Mode
+    ///    unlocks and Flight School are not implemented yet: these need a
     ///    further port of the RAGE PSO tree walker than this round covered,
     ///    not a missing key. That is an engineering gap, tracked honestly
     ///    below, not a cryptographic one.
@@ -35,6 +39,12 @@ namespace AriseOutfitRtm.Core.StoryMode
     ///    project ships that this project has not ported (see VehicleData.cs);
     ///    engine/brakes/gearbox/armour upgrades still work from the positions
     ///    most mod kits share.
+    ///  - This project has no "payload" (live-memory read/write) for Story
+    ///    Mode: the GoldHEN/ps4debug payload in AriseOutfitRtm.Core.Connection
+    ///    only targets GTA Online outfits, with its own verified offsets.ini.
+    ///    There is no verified Story Mode live-memory address table, so all
+    ///    Story Mode editing here is offline, on the save file itself - see
+    ///    SavePayloadValidator for what "payload" means for this editor.
     /// </summary>
     public sealed class SaveContentInspection
     {
@@ -51,22 +61,29 @@ namespace AriseOutfitRtm.Core.StoryMode
         /// implemented and tested (per-model body parts/liveries/suspension/horn are not - see the class doc comment).</summary>
         public bool VehicleAndPropertyEditingSupported => true;
 
-        /// <summary>Still not implemented: Strangers and Freaks.</summary>
+        /// <summary>True: every collectible set the save tracks is implemented and tested.</summary>
+        public bool CollectibleEditingSupported => true;
+
+        /// <summary>Still not implemented: Strangers and Freaks, clothing ownership, Director Mode, Flight School.</summary>
         public bool FullProgressionEditingSupported => false;
 
         public string BlockerReason { get; init; } =
             "Money, the seven per-character ability stats (stamina, shooting, strength, stealth, " +
             "flying, driving, lung capacity), the story missions (completion, order, the matching " +
             "FL_CO_ stat), the 100% checklist, every catalogued weapon (ownership, ammo, attachments, " +
-            "tint), the six safehouse garages, the hangar/dock/helipad vehicle slots, and the fifteen " +
-            "ownable businesses are implemented and tested below, using a verified AES key and block " +
-            "layout for GTA V's PS3/PS4 save content (see THIRD_PARTY_LICENSES). Those editors need a " +
-            "save that has already had the PS4 console's own save-container wrapper removed (its " +
-            "per-console/account key is still not public) - e.g. via Apollo Save Tool or Save Mounter " +
-            "on your own jailbroken PS4. Strangers and Freaks missions are not implemented yet - that " +
-            "needs a further save-structure port, not a missing key, and is the next step. A vehicle's " +
-            "named body parts, liveries, suspension and horn need a large per-model data table this " +
-            "project has not ported yet; its paint, plate, window tint and basic upgrades work without it.";
+            "tint), the six safehouse garages, the hangar/dock/helipad vehicle slots, the fifteen " +
+            "ownable businesses, and every collectible set the save tracks are implemented and tested " +
+            "below, using a verified AES key and block layout for GTA V's PS3/PS4 save content (see " +
+            "THIRD_PARTY_LICENSES). Those editors need a save that has already had the PS4 console's " +
+            "own save-container wrapper removed (its per-console/account key is still not public) - " +
+            "e.g. via Apollo Save Tool or Save Mounter on your own jailbroken PS4. Strangers and " +
+            "Freaks missions, clothing ownership, Director Mode unlocks and Flight School are not " +
+            "implemented yet - that needs a further save-structure port, not a missing key, and is " +
+            "the next step. A vehicle's named body parts, liveries, suspension and horn need a large " +
+            "per-model data table this project has not ported yet; its paint, plate, window tint and " +
+            "basic upgrades work without it. This project also has no live-memory \"payload\" for " +
+            "Story Mode (unlike the GTA Online outfit editor) - every Story Mode edit here is offline, " +
+            "on the save file itself.";
 
         public SaveKind Kind { get; init; }
     }

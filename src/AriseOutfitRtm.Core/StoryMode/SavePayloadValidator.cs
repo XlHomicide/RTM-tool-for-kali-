@@ -116,6 +116,7 @@ namespace AriseOutfitRtm.Core.StoryMode
             TryStep(steps, "Safehouse garages", () => Garages.Load(pso));
             TryStep(steps, "Hangar/dock/helipad vehicles", () => PropertyVehicleSlot.Load(pso));
             TryStep(steps, "Businesses", () => Property.Load(pso));
+            TryStep(steps, "Collectibles", () => Collectibles.Load(pso, stats!, checklist));
 
             return new PayloadValidationReport { Steps = steps, IsLoadable = true };
         }

@@ -26,7 +26,7 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
         {
             int32Overrides ??= new Dictionary<string, int>();
 
-            List<string> int32Names = new(RequiredInt32Stats);
+            List<string> int32Names = new(RequiredInt32Stats) { "NUM_HIDDEN_PACKAGES_0" };
             for (int i = 0; i < 10; i++)
                 int32Names.Add($"PADDING_INT_STAT_{i}");
 
@@ -34,7 +34,14 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
             for (int i = 0; i < 20; i++)
                 floatNames.Add($"PADDING_FLOAT_STAT_{i}");
 
-            List<string> uint64Names = new() { "SP0_TOTAL_PLAYING_TIME", "SP1_TOTAL_PLAYING_TIME", "SP2_TOTAL_PLAYING_TIME" };
+            // SP_PSTAT_BOOL0..2 cover packed-stat indexes 705-874 (PackedStatBools.First=705), which is every index
+            // Collectibles.cs's 5 "Packed" kinds (LetterScraps..SubmarinePieces) use - adding just these 3 fields
+            // makes all 5 resolve as available at once, since they share these same underlying 64-bit fields.
+            List<string> uint64Names = new()
+            {
+                "SP0_TOTAL_PLAYING_TIME", "SP1_TOTAL_PLAYING_TIME", "SP2_TOTAL_PLAYING_TIME",
+                "SP_PSTAT_BOOL0", "SP_PSTAT_BOOL1", "SP_PSTAT_BOOL2",
+            };
             for (int i = 0; i < 15; i++)
                 uint64Names.Add($"PADDING_U64_STAT_{i}");
 
@@ -45,7 +52,13 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
                 BinaryPrimitives.WriteSingleBigEndian(span, name == "TOTAL_PROGRESS_MADE" ? 42.5f : StableSeedInt(name) % 100));
 
             byte[] uint64Table = BuildTable(uint64Names, 12, (name, span) =>
-                BinaryPrimitives.WriteUInt64BigEndian(span, (ulong)(uint)StableSeedInt(name) * 1000UL));
+                BinaryPrimitives.WriteUInt64BigEndian(span, name switch
+                {
+                    // Bit 0 of BOOL0 is packed-stat index 705 - PackedFirst[LetterScraps] - i.e. letter scrap #1.
+                    "SP_PSTAT_BOOL0" => 1UL,
+                    "SP_PSTAT_BOOL1" or "SP_PSTAT_BOOL2" => 0UL,
+                    _ => (ulong)(uint)StableSeedInt(name) * 1000UL,
+                }));
 
             // A little non-matching padding between tables so the anchor-growing scan in StatStore
             // can't accidentally bleed from one table into the next.
@@ -145,8 +158,19 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
         private static readonly int PropVehicleSlotsSize = PropVehicleSlotCount * PropVehicleEntrySize;
         private static readonly int VehicleDataOffset = PropertyDataOffset + PropertyDataSize;
 
+        // COLLECTIBLES: the 5 "packed-stat" kinds (Collectibles.cs) come free once SP_PSTAT_BOOL0..2 exist in
+        // PSIN (see BuildPsinBlock) - no extra g_savedGlobals space needed for those. This adds the two simplest
+        // of the remaining mechanisms Collectibles.Load also reads directly out of g_savedGlobals: a single-field
+        // "Flags" kind (FOR_SALE_SIGN_DESTROYED_FLAGS) and the "CountOnly" kind (STUNT_JUMPS_SAVED_STRUCT /
+        // STUNT_JUMPS_iStuntJumpsCompleted). The remaining kinds (bridges/knife flights, monkey mosaics, peyote,
+        // parachute jumps) use the same two mechanisms with more fields and are not separately synthesized here.
+        private static readonly int CollectiblesRegionOffset = VehicleDataOffset + PropVehicleSlotsSize;
+        private const int ForSaleSignsFieldSize = 4, StuntJumpsStructSize = 4;
+        private static readonly int StuntJumpsOffset = CollectiblesRegionOffset + ForSaleSignsFieldSize;
+        private static readonly int CollectiblesRegionLength = ForSaleSignsFieldSize + StuntJumpsStructSize;
+
         /// <summary>The true extent of g_savedGlobals (R3) this synthetic schema uses.</summary>
-        public static readonly int ScriptDataRegionLength = VehicleDataOffset + PropVehicleSlotsSize;
+        public static readonly int ScriptDataRegionLength = CollectiblesRegionOffset + CollectiblesRegionLength;
 
         // GARAGES: 6 safehouse garages x 2 parking spaces (Garages.cs). This hangs directly off the PSO root
         // (0x72194FCC), a sibling of g_savedGlobals, not inside it - so it is appended after g_savedGlobals in
@@ -175,7 +199,12 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
             PropertyListHash = 0x1000000F, PropertyEntryHash = 0x10000010, VehicleDataHash = 0x10000011,
             PropVehicleSlotsHash = 0x10000012, PropVehicleEntryHash = 0x10000013, GarageRootHash = 0x10000014,
             GarageListHash = 0x10000015, GarageEntryHash = 0x10000016, GarageSlotsHash = 0x10000017,
-            VehicleEntryHash = 0x10000018, LookHash = 0x10000019;
+            VehicleEntryHash = 0x10000018, LookHash = 0x10000019, StuntJumpsStructHash = 0x1000001A;
+
+        // Collectibles.cs field name hashes (exact-case, computed at runtime like Properties.cs's PropertyFieldNames).
+        private static readonly uint ForSaleSignsField = GtaHash.JoaatExactCase("FOR_SALE_SIGN_DESTROYED_FLAGS");
+        private static readonly uint StuntJumpsStructField = GtaHash.JoaatExactCase("STUNT_JUMPS_SAVED_STRUCT");
+        private static readonly uint StuntJumpsCountField = GtaHash.JoaatExactCase("STUNT_JUMPS_iStuntJumpsCompleted");
 
         // Field name hashes StoryMissions.cs / Checklist.cs look for; must match those exactly.
         private const uint G1 = 0x4B041FD7, G2 = 0x77714C97, G3 = 0x412DDFE6; // CompletionOrder.ScriptDataPath
@@ -297,6 +326,10 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
                 }
             }
 
+            // COLLECTIBLES: For Sale signs 0 and 2 destroyed (bits 0 and 2 set); 3 of 50 stunt jumps done.
+            BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(CollectiblesRegionOffset), 0b101);
+            BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(StuntJumpsOffset), 3);
+
             return region;
         }
 
@@ -400,7 +433,9 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
                     EncodeSchemaField(CounterStructField, PsoType.Structure, 0, CounterRegionOffset, CounterHash),
                     EncodeSchemaField(WeaponsField, PsoType.Structure, 0, WeaponsRegionOffset, WeaponsHash),
                     EncodeSchemaField(PropertyDataField, PsoType.Structure, 0, PropertyDataOffset, PropertyDataHash),
-                    EncodeSchemaField(VehicleDataField, PsoType.Structure, 0, VehicleDataOffset, VehicleDataHash))),
+                    EncodeSchemaField(VehicleDataField, PsoType.Structure, 0, VehicleDataOffset, VehicleDataHash),
+                    EncodeSchemaField(ForSaleSignsField, PsoType.SInt, 0, CollectiblesRegionOffset, 0),
+                    EncodeSchemaField(StuntJumpsStructField, PsoType.Structure, 0, StuntJumpsOffset, StuntJumpsStructHash))),
                 (TableHash, EncodeStructBody(ChecklistEntryCount * ChecklistEntryStride, Enumerable.Range(0, ChecklistEntryCount)
                     .Select(i => EncodeSchemaField((uint)(0xAAAA0000 + i), PsoType.Structure, 0, i * ChecklistEntryStride, EntryHash))
                     .ToArray())),
@@ -497,6 +532,8 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
                     EncodeSchemaField(LTint, PsoType.UByte, 0, 40, 0),
                     EncodeSchemaField(LA2E9, PsoType.UByte, 0, 41, 0),
                     EncodeSchemaField(L87A3, PsoType.UShort, 0, 42, 0))),
+                (StuntJumpsStructHash, EncodeStructBody(StuntJumpsStructSize,
+                    EncodeSchemaField(StuntJumpsCountField, PsoType.SInt, 0, 0, 0))),
             ];
 
             int indexSize = 4 + structs.Length * 8;
