@@ -36,9 +36,10 @@ namespace AriseOutfitRtm.Core.Tests
         [InlineData(-1, 0, true)]
         [InlineData(0, 0, true)]
         [InlineData(1024, 64, true)]
+        [InlineData(-1, -1, true)]
         [InlineData(-2, 0, false)]
         [InlineData(1025, 0, false)]
-        [InlineData(0, -1, false)]
+        [InlineData(0, -2, false)]
         [InlineData(0, 65, false)]
         public void IsDrawTexValid_EnforcesRange(int draw, int tex, bool expectedValid)
         {

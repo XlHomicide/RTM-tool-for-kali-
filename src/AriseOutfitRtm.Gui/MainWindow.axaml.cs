@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -29,8 +28,8 @@ namespace AriseOutfitRtm.Gui
             ("Watches", "Watches"), ("Bracelets", "Bracelets"),
         };
 
-        private readonly Dictionary<string, TextBox> drawBoxes = new();
-        private readonly Dictionary<string, TextBox> texBoxes = new();
+        private readonly Dictionary<string, NumericUpDown> drawBoxes = new();
+        private readonly Dictionary<string, NumericUpDown> texBoxes = new();
 
         private readonly OutfitRtmSession session;
         private readonly OutfitPresetStore presetStore;
@@ -203,8 +202,8 @@ namespace AriseOutfitRtm.Gui
         private void NewOutfitButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
             NameBox.Text = string.Empty;
-            foreach (TextBox box in drawBoxes.Values) box.Text = string.Empty;
-            foreach (TextBox box in texBoxes.Values) box.Text = string.Empty;
+            foreach (NumericUpDown box in drawBoxes.Values) box.Value = 0;
+            foreach (NumericUpDown box in texBoxes.Values) box.Value = 0;
             Log("Started a new blank outfit.");
         }
 
@@ -242,37 +241,48 @@ namespace AriseOutfitRtm.Gui
             };
         }
 
+        // Numeric steppers (not plain text boxes) so the valid draw/texture range
+        // (OutfitValidator.MinDrawIndex..MaxDrawIndex, MinTexIndex..MaxTexIndex,
+        // including -1 for "no item") is baked into the control itself - typing or
+        // spinning past it clamps instead of producing an invalid preview.
         private Control BuildComponentRow(string label, string key)
         {
-            TextBox draw = new TextBox { Width = 70, Watermark = "draw" };
-            TextBox tex = new TextBox { Width = 70, Watermark = "tex" };
-            draw.TextChanged += (_, _) => UpdatePreview();
-            tex.TextChanged += (_, _) => UpdatePreview();
+            NumericUpDown draw = new NumericUpDown
+            {
+                Width = 110, FormatString = "0", Increment = 1, Value = 0,
+                Minimum = OutfitValidator.MinDrawIndex, Maximum = OutfitValidator.MaxDrawIndex,
+            };
+            NumericUpDown tex = new NumericUpDown
+            {
+                Width = 100, FormatString = "0", Increment = 1, Value = 0,
+                Minimum = OutfitValidator.MinTexIndex, Maximum = OutfitValidator.MaxTexIndex,
+            };
+            draw.ValueChanged += (_, _) => UpdatePreview();
+            tex.ValueChanged += (_, _) => UpdatePreview();
             drawBoxes[key] = draw;
             texBoxes[key] = tex;
 
+            Button clear = new Button { Content = "✕", Padding = new Avalonia.Thickness(8, 0) };
+            ToolTip.SetTip(clear, $"Reset {label} to \"no item\" (-1/0)");
+            clear.Click += (_, _) => { draw.Value = -1; tex.Value = 0; };
+
             StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            row.Children.Add(new TextBlock { Text = label, Width = 100, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = label, Width = 90, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
             row.Children.Add(draw);
             row.Children.Add(tex);
+            row.Children.Add(clear);
             return row;
         }
 
         private void Fill(string key, int draw, int tex)
         {
-            drawBoxes[key].Text = draw.ToString(CultureInfo.InvariantCulture);
-            texBoxes[key].Text = tex.ToString(CultureInfo.InvariantCulture);
+            drawBoxes[key].Value = draw;
+            texBoxes[key].Value = tex;
         }
 
-        private int Draw(string key) => ParseOrZero(drawBoxes[key].Text);
+        private int Draw(string key) => (int)(drawBoxes[key].Value ?? 0);
 
-        private int Tex(string key) => ParseOrZero(texBoxes[key].Text);
-
-        // A box the user has cleared is an empty string, not null, so "?? 0" alone
-        // doesn't catch it; treat "empty/whitespace" as 0 rather than failing the
-        // whole save/export with "enter only integers" over one blank field.
-        private static int ParseOrZero(string? text) =>
-            string.IsNullOrWhiteSpace(text) ? 0 : int.Parse(text, CultureInfo.InvariantCulture);
+        private int Tex(string key) => (int)(texBoxes[key].Value ?? 0);
 
         private void LoadComponentsIntoGrid(GTAOutfits.OutfitComponents c)
         {
@@ -311,20 +321,7 @@ namespace AriseOutfitRtm.Gui
             if (PreviewText == null || PreviewStatusLabel == null)
                 return;
 
-            GTAOutfits.OutfitComponents c;
-            try
-            {
-                c = ReadComponentsFromGrid();
-            }
-            catch (FormatException)
-            {
-                PreviewText.Text = string.Empty;
-                PreviewStatusLabel.Text = "Enter only integer values in the draw/texture fields.";
-                PreviewStatusLabel.Foreground = Brushes.OrangeRed;
-                PreviewBorder.BorderBrush = Brushes.OrangeRed;
-                return;
-            }
-
+            GTAOutfits.OutfitComponents c = ReadComponentsFromGrid();
             PreviewText.Text = OutfitImport.FormatFull(NameBox.Text, c);
 
             List<string> errors = OutfitValidator.Validate(c);
@@ -463,16 +460,7 @@ namespace AriseOutfitRtm.Gui
                 return;
             }
 
-            GTAOutfits.OutfitComponents c;
-            try
-            {
-                c = ReadComponentsFromGrid();
-            }
-            catch (FormatException)
-            {
-                Log("Enter only integer values in the component fields.");
-                return;
-            }
+            GTAOutfits.OutfitComponents c = ReadComponentsFromGrid();
 
             List<string> errors = OutfitValidator.Validate(c);
             if (errors.Count > 0)
@@ -517,16 +505,7 @@ namespace AriseOutfitRtm.Gui
             }
 
             string name = NameBox.Text ?? string.Empty;
-            GTAOutfits.OutfitComponents c;
-            try
-            {
-                c = ReadComponentsFromGrid();
-            }
-            catch (FormatException)
-            {
-                Log("Enter only integer values in the component fields.");
-                return;
-            }
+            GTAOutfits.OutfitComponents c = ReadComponentsFromGrid();
 
             List<string> errors = OutfitValidator.Validate(c);
             if (!OutfitValidator.IsNameValid(name, out string? nameError) && nameError != null)
@@ -592,7 +571,12 @@ namespace AriseOutfitRtm.Gui
                 return;
             }
 
-            if (imported.Name != null && !OutfitValidator.IsNameValid(imported.Name, out string? nameError))
+            // When "Keep current name" is checked, the import never touches the
+            // name field at all - even if the imported text has its own "name = ..."
+            // line - so an outfit can be imported under whatever name is already set.
+            string? nameToApply = KeepNameOnImportCheckBox.IsChecked == true ? null : imported.Name;
+
+            if (nameToApply != null && !OutfitValidator.IsNameValid(nameToApply, out string? nameError))
             {
                 Log("Import error: " + nameError);
                 return;
@@ -625,15 +609,15 @@ namespace AriseOutfitRtm.Gui
 
             bool confirmed = await Dialogs.ConfirmAsync(this,
                 "Confirm import",
-                $"Overwrite slot {slot + 1} with the imported outfit?\n\nName: {imported.Name ?? "(unchanged)"}\nComponents: {imported.Parts.Count}");
+                $"Overwrite slot {slot + 1} with the imported outfit?\n\nName: {nameToApply ?? "(unchanged)"}\nComponents: {imported.Parts.Count}");
             if (!confirmed)
                 return;
 
             SetBusy(true);
             try
             {
-                if (imported.Name != null)
-                    await Task.Run(() => session.Outfits!.WriteName(slot, imported.Name));
+                if (nameToApply != null)
+                    await Task.Run(() => session.Outfits!.WriteName(slot, nameToApply));
                 if (imported.Parts.Count > 0)
                     await Task.Run(() => session.Outfits!.WriteComponents(slot, preview));
 
@@ -685,16 +669,7 @@ namespace AriseOutfitRtm.Gui
             // Exports whatever is currently in the component grid + preview, same as
             // what Save preset uses - works whether or not a console is connected,
             // so an outfit can be built and checked here before it's ever applied.
-            GTAOutfits.OutfitComponents c;
-            try
-            {
-                c = ReadComponentsFromGrid();
-            }
-            catch (FormatException)
-            {
-                Log("Enter only integer values in the component fields.");
-                return;
-            }
+            GTAOutfits.OutfitComponents c = ReadComponentsFromGrid();
 
             int slot = SelectedSlot();
             string name = NameBox.Text ?? string.Empty;

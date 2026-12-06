@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using AriseOutfitRtm.Core.Outfits;
 using Xunit;
 
@@ -107,6 +108,27 @@ namespace AriseOutfitRtm.Core.Tests
             Assert.Equal(16, reparsed.Parts.Count);
             Assert.Equal(7, reparsed.Parts["top"].Draw);
             Assert.Equal(3, reparsed.Parts["hats"].Draw);
+        }
+
+        [Fact]
+        public void MinusOneTexture_SurvivesParseFormatApplyAndValidation()
+        {
+            // -1 must round-trip through every stage of the pipeline unchanged:
+            // text parsing, re-formatting, applying onto an existing component set,
+            // and validation - none of them may coerce it to 0 or reject it.
+            bool parsed = OutfitImport.TryParse("top = 7/-1", out OutfitImport.ImportedOutfit imported, out string? parseError);
+            Assert.True(parsed, parseError);
+            Assert.Equal(-1, imported.Parts["top"].Tex);
+
+            string formatted = OutfitImport.Format(imported);
+            Assert.Contains("top = 7/-1", formatted);
+
+            GTAOutfits.OutfitComponents result = OutfitImport.ApplyTo(imported, new GTAOutfits.OutfitComponents());
+            Assert.Equal(7, result.Top);
+            Assert.Equal(-1, result.TopTex);
+
+            List<string> errors = OutfitValidator.Validate(result);
+            Assert.Empty(errors);
         }
 
         [Fact]

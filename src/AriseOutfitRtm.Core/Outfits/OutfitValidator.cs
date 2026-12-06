@@ -26,7 +26,8 @@ namespace AriseOutfitRtm.Core.Outfits
         /// <summary>Generous upper bound: no shipped GTA Online clothing component is anywhere near this high.</summary>
         public const int MaxDrawIndex = 1024;
 
-        public const int MinTexIndex = 0;
+        /// <summary>-1 is also valid for texture: it pairs with a -1 draw index to mean "no item" and is otherwise passed through unchanged.</summary>
+        public const int MinTexIndex = -1;
         public const int MaxTexIndex = 64;
 
         public static bool IsNameValid(string name, out string? error)

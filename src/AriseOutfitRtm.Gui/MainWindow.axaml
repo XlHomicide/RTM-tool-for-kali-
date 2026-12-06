@@ -89,6 +89,8 @@
           <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,10">
             <TextBox Name="ImportBox" Height="140" AcceptsReturn="True" TextWrapping="Wrap"
                      Watermark="name = My outfit&#10;top = 7/0&#10;undershirt = 15/0&#10;..." />
+            <CheckBox Name="KeepNameOnImportCheckBox" Content="Keep current name when importing"
+                      ToolTip.Tip="If checked, importing never changes the name field or the console's saved name, even if the imported text has its own 'name = ...' line" />
             <WrapPanel>
               <Button Name="ApplyImportButton" Content="Apply to selected slot" Click="ApplyImportButton_Click" IsEnabled="False" Margin="0,0,6,6" />
               <Button Name="ImportFileButton" Content="Import .txt…" Click="ImportFileButton_Click" IsEnabled="False" Margin="0,0,6,6" />
