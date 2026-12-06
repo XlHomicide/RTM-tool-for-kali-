@@ -10,7 +10,7 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
     /// correct contents are known in advance. End-to-end testing against a genuine PS4 Story Mode
     /// save still needs to happen separately, with a real file.
     /// </summary>
-    internal static class SyntheticSave
+    public static class SyntheticSave
     {
         /// <summary>Int32 stat names that must resolve for the money/stats editors this round implements.</summary>
         public static readonly string[] RequiredInt32Stats =
@@ -18,6 +18,7 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
             "SP0_TOTAL_CASH", "SP1_TOTAL_CASH", "SP2_TOTAL_CASH",
             "SP0_STAMINA", "SP1_STAMINA", "SP2_STAMINA",
             "SP0_SHOOTING_ABILITY", "SP1_SHOOTING_ABILITY", "SP2_SHOOTING_ABILITY",
+            "FL_CO_ARM1", "FL_CO_ARM2", "FL_CO_ARM3",
         ];
 
         /// <summary>Builds a decrypted PSIN block containing Int32/Float/UInt64 stat tables StatStore can locate.</summary>
@@ -99,6 +100,191 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
             byte[] psin = BuildPsinBlock(int32Overrides);
             byte[] decryptedBody = BuildDecryptedBody(psin);
 
+            Ps4SgtaFile sgta = new()
+            {
+                Version = 1,
+                Title = title,
+                Reserved = new byte[Ps4SgtaFile.ReservedBytes],
+                EncryptedBody = Ps4SaveCrypto.Encrypt(decryptedBody),
+            };
+            return sgta.Write();
+        }
+
+        // --- PSO tree (mission records, 100% checklist) ---------------------------------------------------
+
+        /// <summary>Checklist entries this synthetic save defines, 3 of them, mapped to ARM1/ARM2/ARM3's
+        /// ChecklistIndex (0, 1, 2) via <see cref="MissionInfo"/> in StoryMissions.cs.</summary>
+        public const int ChecklistEntryCount = 3, ChecklistEntryStride = 28;
+
+        public const int MissionRecordCount = 100, MissionRecordStride = 24;
+
+        private const int TableRegionOffset = 0;
+        private static readonly int FlowRegionOffset = ChecklistEntryCount * ChecklistEntryStride;
+        private static readonly int CounterRegionOffset = FlowRegionOffset + MissionRecordCount * MissionRecordStride;
+        public static readonly int ScriptDataRegionLength = CounterRegionOffset + 4;
+
+        // Arbitrary, internally-consistent schema/struct type hashes - not real game hashes, just unique ids
+        // this synthetic schema uses to cross-reference its own struct definitions.
+        private const uint R0Hash = 0x10000001, R1Hash = 0x10000002, R2Hash = 0x10000003, R3Hash = 0x10000004,
+            TableHash = 0x10000005, EntryHash = 0x10000006, FlowHash = 0x10000007, RecordHash = 0x10000008,
+            CounterHash = 0x10000009;
+
+        // Field name hashes StoryMissions.cs / Checklist.cs look for; must match those exactly.
+        private const uint G1 = 0x4B041FD7, G2 = 0x77714C97, G3 = 0x412DDFE6; // CompletionOrder.ScriptDataPath
+        private const uint TableField = 0x1A341F71, LabelField = 0x2D4B9B3A, WeightField = 0x8EF72701,
+            CompletedField = 0x11782F19, CategoryField = 0xEB5686E6; // Checklist.cs
+        private const uint FlowField = 0x2FC0B451, RecordsField = 0x739B7568, CounterStructField = 0x83B9CA30,
+            CounterField = 0xFAA57378; // StoryMissions.cs / CompletionOrder.cs
+        private const uint ElementDescriptor = 0x100;
+
+        /// <summary>
+        /// Builds the raw bytes of the "script save data" (g_savedGlobals) region this project's
+        /// StoryMissions/Checklist code reads: 3 checklist entries (unused), 100 unplayed mission
+        /// records, and a zeroed missions-completed counter. Laid out starting at offset 0 of the
+        /// region this method returns; the caller places that region somewhere in PSIN and points
+        /// the PSO root at it.
+        /// </summary>
+        private static byte[] BuildScriptDataRegion()
+        {
+            byte[] region = new byte[ScriptDataRegionLength];
+
+            // 3 checklist entries: label text, weight 1.0, completed=0, category=1 (Missions).
+            string[] labels = ["M_ARM1", "M_ARM2", "M_ARM3"];
+            for (int i = 0; i < ChecklistEntryCount; i++)
+            {
+                Span<byte> entry = region.AsSpan(TableRegionOffset + i * ChecklistEntryStride, ChecklistEntryStride);
+                System.Text.Encoding.ASCII.GetBytes(labels[i], entry[..16]);
+                BinaryPrimitives.WriteSingleBigEndian(entry[16..], 1.0f);
+                BinaryPrimitives.WriteInt32BigEndian(entry[20..], 0);
+                BinaryPrimitives.WriteInt32BigEndian(entry[24..], 1);
+            }
+
+            // 100 unplayed mission records: [done=0, _, _, order=-1, time=0, score=0.0].
+            for (int i = 0; i < MissionRecordCount; i++)
+            {
+                Span<byte> rec = region.AsSpan(FlowRegionOffset + i * MissionRecordStride, MissionRecordStride);
+                BinaryPrimitives.WriteInt32BigEndian(rec[0..], 0);
+                BinaryPrimitives.WriteInt32BigEndian(rec[4..], 0);
+                BinaryPrimitives.WriteInt32BigEndian(rec[8..], 0);
+                BinaryPrimitives.WriteInt32BigEndian(rec[12..], -1);
+                BinaryPrimitives.WriteInt32BigEndian(rec[16..], 0);
+                BinaryPrimitives.WriteSingleBigEndian(rec[20..], 0.0f);
+            }
+
+            BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(CounterRegionOffset), 0);
+            return region;
+        }
+
+        private static byte[] EncodeSchemaField(uint nameHash, PsoType type, byte subtype, int offset, uint reference)
+        {
+            byte[] f = new byte[12];
+            BinaryPrimitives.WriteUInt32BigEndian(f, nameHash);
+            f[4] = (byte)type;
+            f[5] = (byte)((subtype & 0x3F) | (((offset >> 16) & 0x3) << 6));
+            BinaryPrimitives.WriteUInt16BigEndian(f.AsSpan(6), (ushort)(offset & 0xFFFF));
+            BinaryPrimitives.WriteUInt32BigEndian(f.AsSpan(8), reference);
+            return f;
+        }
+
+        private static byte[] EncodeStructBody(int length, params byte[][] fields)
+        {
+            // Header is head(4) + length(4) + an unused word(4) = 12 bytes, then the 12-byte fields.
+            byte[] body = new byte[12 + fields.Length * 12];
+            BinaryPrimitives.WriteUInt32BigEndian(body, (uint)fields.Length); // head: struct marker (top byte 0) + field count
+            BinaryPrimitives.WriteInt32BigEndian(body.AsSpan(4), length);
+            for (int i = 0; i < fields.Length; i++)
+                fields[i].CopyTo(body, 12 + i * 12);
+            return body;
+        }
+
+        /// <summary>Builds the PMAP and PSCH blocks describing the script-data region at <paramref name="scriptDataBase"/>.</summary>
+        private static (byte[] Pmap, byte[] Psch) BuildPsoSchema(int scriptDataBase)
+        {
+            byte[] pmap = new byte[8 + 16];
+            BinaryPrimitives.WriteInt32BigEndian(pmap, 1); // root block id
+            BinaryPrimitives.WriteUInt16BigEndian(pmap.AsSpan(4), 1); // block count
+            BinaryPrimitives.WriteUInt16BigEndian(pmap.AsSpan(6), 0x7070);
+            BinaryPrimitives.WriteUInt32BigEndian(pmap.AsSpan(8), R0Hash);
+            BinaryPrimitives.WriteInt32BigEndian(pmap.AsSpan(12), scriptDataBase + SaveBlock.HeaderSize);
+            BinaryPrimitives.WriteInt32BigEndian(pmap.AsSpan(16), 0); // unused
+            BinaryPrimitives.WriteInt32BigEndian(pmap.AsSpan(20), ScriptDataRegionLength);
+
+            (uint Hash, byte[] Body)[] structs =
+            [
+                (R0Hash, EncodeStructBody(4, EncodeSchemaField(G1, PsoType.Structure, 0, 0, R1Hash))),
+                (R1Hash, EncodeStructBody(4, EncodeSchemaField(G2, PsoType.Structure, 0, 0, R2Hash))),
+                (R2Hash, EncodeStructBody(4, EncodeSchemaField(G3, PsoType.Structure, 0, 0, R3Hash))),
+                (R3Hash, EncodeStructBody(ScriptDataRegionLength,
+                    EncodeSchemaField(TableField, PsoType.Structure, 0, TableRegionOffset, TableHash),
+                    EncodeSchemaField(FlowField, PsoType.Structure, 0, FlowRegionOffset, FlowHash),
+                    EncodeSchemaField(CounterStructField, PsoType.Structure, 0, CounterRegionOffset, CounterHash))),
+                (TableHash, EncodeStructBody(ChecklistEntryCount * ChecklistEntryStride, Enumerable.Range(0, ChecklistEntryCount)
+                    .Select(i => EncodeSchemaField((uint)(0xAAAA0000 + i), PsoType.Structure, 0, i * ChecklistEntryStride, EntryHash))
+                    .ToArray())),
+                (EntryHash, EncodeStructBody(ChecklistEntryStride,
+                    EncodeSchemaField(LabelField, PsoType.UByte, 0, 0, 0),
+                    EncodeSchemaField(WeightField, PsoType.Float, 0, 16, 0),
+                    EncodeSchemaField(CompletedField, PsoType.SInt, 0, 20, 0),
+                    EncodeSchemaField(CategoryField, PsoType.SInt, 0, 24, 0))),
+                // Array field (fixed-size inline): reference packs (element count << 16 | index of the
+                // element-descriptor field within this struct's own field list, which is 1 here).
+                (FlowHash, EncodeStructBody(MissionRecordCount * MissionRecordStride,
+                    EncodeSchemaField(RecordsField, PsoType.Array, 1, 0, ((uint)MissionRecordCount << 16) | 1),
+                    EncodeSchemaField(ElementDescriptor, PsoType.Structure, 0, 0, RecordHash))),
+                (RecordHash, EncodeStructBody(MissionRecordStride,
+                    EncodeSchemaField(0xBBBB0000, PsoType.SInt, 0, 0, 0),
+                    EncodeSchemaField(0xBBBB0001, PsoType.SInt, 0, 4, 0),
+                    EncodeSchemaField(0xBBBB0002, PsoType.SInt, 0, 8, 0),
+                    EncodeSchemaField(0xBBBB0003, PsoType.SInt, 0, 12, 0),
+                    EncodeSchemaField(0xBBBB0004, PsoType.SInt, 0, 16, 0),
+                    EncodeSchemaField(0xBBBB0005, PsoType.Float, 0, 20, 0))),
+                (CounterHash, EncodeStructBody(4, EncodeSchemaField(CounterField, PsoType.SInt, 0, 0, 0))),
+            ];
+
+            int indexSize = 4 + structs.Length * 8;
+            int cursor = indexSize;
+            int[] bodyOffsets = new int[structs.Length];
+            for (int i = 0; i < structs.Length; i++)
+            {
+                bodyOffsets[i] = cursor;
+                cursor += structs[i].Body.Length;
+            }
+            byte[] psch = new byte[cursor];
+            BinaryPrimitives.WriteInt32BigEndian(psch, structs.Length);
+            for (int i = 0; i < structs.Length; i++)
+            {
+                BinaryPrimitives.WriteUInt32BigEndian(psch.AsSpan(4 + i * 8), structs[i].Hash);
+                BinaryPrimitives.WriteInt32BigEndian(psch.AsSpan(8 + i * 8), bodyOffsets[i] + SaveBlock.HeaderSize);
+                structs[i].Body.CopyTo(psch, bodyOffsets[i]);
+            }
+            return (pmap, psch);
+        }
+
+        /// <summary>
+        /// Builds a decrypted body with PSIN (stat tables + the script-data region), PMAP and PSCH
+        /// (so <see cref="PsoDocument.Load"/>, <see cref="StoryMissions"/> and <see cref="Checklist"/>
+        /// can be exercised), and CHKS.
+        /// </summary>
+        public static byte[] BuildDecryptedBodyWithScriptData(IReadOnlyDictionary<string, int>? int32Overrides = null)
+        {
+            byte[] statsPart = BuildPsinBlock(int32Overrides);
+            byte[] gap = new byte[16];
+            int scriptDataBase = statsPart.Length + gap.Length;
+            byte[] scriptData = BuildScriptDataRegion();
+            byte[] psin = [.. statsPart, .. gap, .. scriptData];
+
+            (byte[] pmap, byte[] psch) = BuildPsoSchema(scriptDataBase);
+
+            byte[] body = [.. WrapBlock("PSIN", psin), .. WrapBlock("PMAP", pmap), .. WrapBlock("PSCH", psch),
+                .. WrapBlock("CHKS", new byte[8])];
+            return BlockContainer.Parse(body).Build();
+        }
+
+        /// <summary>Builds a full, encrypted, on-disk PS4 save file whose PSO tree includes mission
+        /// records and a 3-entry 100% checklist, in addition to the stat tables <see cref="BuildPs4SaveFile"/> has.</summary>
+        public static byte[] BuildPs4SaveFileWithMissions(string title = "TEST_SAVE", IReadOnlyDictionary<string, int>? int32Overrides = null)
+        {
+            byte[] decryptedBody = BuildDecryptedBodyWithScriptData(int32Overrides);
             Ps4SgtaFile sgta = new()
             {
                 Version = 1,

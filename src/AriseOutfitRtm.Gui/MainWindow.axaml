@@ -365,8 +365,25 @@
               <TextBox Name="StoryModeStatNewValueBox" Watermark="New value (0-100)" IsEnabled="False" />
             </DockPanel>
 
+            <TextBlock DockPanel.Dock="Top" Text="Mission progression (verified-editable)" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <TextBlock DockPanel.Dock="Left" Text="Mission:" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12" />
+              <ComboBox Name="StoryModeMissionCombo" HorizontalAlignment="Stretch" IsEnabled="False"
+                        SelectionChanged="StoryModeMissionCombo_SelectionChanged" />
+            </DockPanel>
+            <TextBlock DockPanel.Dock="Top" Name="StoryModeMissionStatusLabel" Text="—" FontSize="12" Margin="0,0,0,6" />
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <Button Name="StoryModeMarkMissionCompleteButton" Content="Mark completed" IsEnabled="False"
+                      Click="StoryModeMarkMissionCompleteButton_Click" Margin="0,0,6,6" />
+              <Button Name="StoryModeMarkMissionIncompleteButton" Content="Mark not completed" IsEnabled="False"
+                      Click="StoryModeMarkMissionIncompleteButton_Click" Margin="0,0,6,6" />
+              <Button Name="StoryModeCompleteUpToButton" Content="Complete story up to here" IsEnabled="False"
+                      Click="StoryModeCompleteUpToButton_Click" Margin="0,0,6,6" />
+            </WrapPanel>
+            <TextBlock DockPanel.Dock="Top" Name="StoryModeChecklistLabel" Text="100% checklist: —" FontSize="11" Foreground="Gray" Margin="0,0,0,10" />
+
             <WrapPanel DockPanel.Dock="Top">
-              <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Mission progress — locked" FontSize="11" Foreground="Gray" /></Border>
+              <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Strangers &amp; Freaks — locked" FontSize="11" Foreground="Gray" /></Border>
               <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Inventory &amp; weapons — locked" FontSize="11" Foreground="Gray" /></Border>
               <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Vehicles &amp; properties — locked" FontSize="11" Foreground="Gray" /></Border>
             </WrapPanel>

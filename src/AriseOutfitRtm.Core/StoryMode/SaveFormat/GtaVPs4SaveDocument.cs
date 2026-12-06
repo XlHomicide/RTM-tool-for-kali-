@@ -31,6 +31,27 @@ namespace AriseOutfitRtm.Core.StoryMode.SaveFormat
         /// <summary>Stat tables in PSIN (cash, abilities, totals); edits write straight into the block.</summary>
         public StatStore Stats => stats ??= StatStore.Load(Body);
 
+        private PsoDocument? pso;
+
+        /// <summary>The whole save as a PSO tree (script save data, missions, checklist, ...); shares PSIN with <see cref="Stats"/>.</summary>
+        public PsoDocument Pso => pso ??= PsoDocument.Load(Body);
+
+        private Checklist? checklist;
+
+        /// <summary>The 100% checklist; ticking entries also updates the completion stats.</summary>
+        public Checklist Checklist => checklist ??= Checklist.Load(Pso, Stats);
+
+        private StoryMissions? missions;
+
+        /// <summary>The story missions; completing one also updates its stat and checklist entry (when the save has one).</summary>
+        public StoryMissions Missions => missions ??= StoryMissions.Load(Pso, Stats, ChecklistOrNull());
+
+        private Checklist? ChecklistOrNull()
+        {
+            try { return Checklist; }
+            catch (SaveFormatException) { return null; }
+        }
+
         public string Title
         {
             get => file.Title;

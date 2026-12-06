@@ -1735,13 +1735,15 @@ namespace AriseOutfitRtm.Gui
 
                 RefreshStoryModeCashDisplay();
                 RefreshStoryModeStatDisplay();
-                Log($"Story Mode: loaded '{path}' for money/stats editing.");
+                LoadStoryModeMissionList();
+                Log($"Story Mode: loaded '{path}' for money/stats/mission editing.");
             }
             catch (Exception ex)
             {
                 storyModeEditableDocument = null;
                 StoryModeEditableStatusLabel.Text = "Load failed: " + ex.Message;
                 StoryModeEditableStatusLabel.Foreground = Brushes.OrangeRed;
+                LoadStoryModeMissionList();
                 Log("Story Mode editable-load error: " + ex.Message);
             }
         }
@@ -1853,6 +1855,143 @@ namespace AriseOutfitRtm.Gui
             {
                 StoryModeActionResultLabel.Text = "Apply stat failed: " + ex.Message;
                 Log("Story Mode apply-stat error: " + ex.Message);
+            }
+        }
+
+        // ---- Story Mode Studio: mission progression editor ---------------------
+        // Reads and writes the save's actual mission records, missions-completed
+        // counter, FL_CO_ stats and 100% checklist via StoryMissions/Checklist
+        // (AriseOutfitRtm.Core.StoryMode.SaveFormat). If a save's script-data
+        // layout doesn't match what is implemented, this fails gracefully and
+        // disables these controls without blocking the money/stats editor above.
+
+        private void LoadStoryModeMissionList()
+        {
+            StoryModeMissionCombo.Items.Clear();
+            StoryModeMissionCombo.IsEnabled = false;
+            StoryModeChecklistLabel.Text = "100% checklist: —";
+            RefreshStoryModeMissionStatus();
+
+            if (storyModeEditableDocument == null)
+                return;
+            try
+            {
+                foreach (StoryMission m in storyModeEditableDocument.Missions.Path)
+                    StoryModeMissionCombo.Items.Add(MissionComboText(m));
+                StoryModeMissionCombo.IsEnabled = StoryModeMissionCombo.Items.Count > 0;
+                if (StoryModeMissionCombo.IsEnabled)
+                    StoryModeMissionCombo.SelectedIndex = 0;
+                RefreshStoryModeChecklistLabel();
+            }
+            catch (Exception ex)
+            {
+                StoryModeMissionStatusLabel.Text = "Mission data unavailable for this save: " + ex.Message;
+                Log("Story Mode mission-load error: " + ex.Message);
+            }
+        }
+
+        private static string MissionComboText(StoryMission m) => $"{m.Code} - {m.Name}" + (m.Completed ? " [done]" : "");
+
+        private void RefreshStoryModeChecklistLabel()
+        {
+            if (storyModeEditableDocument == null)
+                return;
+            try
+            {
+                StoryModeChecklistLabel.Text = $"100% checklist: {storyModeEditableDocument.Checklist.Percentage:0.00}%";
+            }
+            catch (Exception ex)
+            {
+                StoryModeChecklistLabel.Text = "100% checklist: unavailable (" + ex.Message + ")";
+            }
+        }
+
+        private List<StoryMission>? SelectedStoryModeMissionPath() =>
+            storyModeEditableDocument?.Missions.Path.ToList();
+
+        private StoryMission? SelectedStoryModeMission()
+        {
+            List<StoryMission>? path = SelectedStoryModeMissionPath();
+            int index = StoryModeMissionCombo.SelectedIndex;
+            return path != null && index >= 0 && index < path.Count ? path[index] : null;
+        }
+
+        private void StoryModeMissionCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e) => RefreshStoryModeMissionStatus();
+
+        private void RefreshStoryModeMissionStatus()
+        {
+            StoryMission? mission = SelectedStoryModeMission();
+            StoryModeMissionStatusLabel.Text = mission == null ? "—"
+                : mission.Completed ? $"Completed (completion order {mission.Order})." : "Not completed.";
+            StoryModeMarkMissionCompleteButton.IsEnabled = mission != null;
+            StoryModeMarkMissionIncompleteButton.IsEnabled = mission != null;
+            StoryModeCompleteUpToButton.IsEnabled = mission != null;
+        }
+
+        /// <summary>Rebuilds the mission combo's text (to reflect [done] changes) while keeping the selection.</summary>
+        private void RefreshStoryModeMissionComboLabels()
+        {
+            List<StoryMission>? path = SelectedStoryModeMissionPath();
+            if (path == null)
+                return;
+            int selected = StoryModeMissionCombo.SelectedIndex;
+            StoryModeMissionCombo.Items.Clear();
+            foreach (StoryMission m in path)
+                StoryModeMissionCombo.Items.Add(MissionComboText(m));
+            StoryModeMissionCombo.SelectedIndex = selected >= 0 && selected < path.Count ? selected : -1;
+        }
+
+        private void SetSelectedMissionCompleted(bool completed)
+        {
+            if (storyModeEditableDocument == null)
+                return;
+            StoryMission? mission = SelectedStoryModeMission();
+            if (mission == null)
+                return;
+            try
+            {
+                storyModeEditableDocument.Missions.SetCompleted(mission, completed);
+                RefreshStoryModeMissionComboLabels();
+                RefreshStoryModeMissionStatus();
+                RefreshStoryModeChecklistLabel();
+                StoryModeActionResultLabel.Text = $"Applied (not yet exported): {mission.Name} -> " +
+                    (completed ? "completed." : "not completed.");
+                Log($"Story Mode: set mission {mission.Code} completed={completed} in memory.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Mission update failed: " + ex.Message;
+                Log("Story Mode mission-update error: " + ex.Message);
+            }
+        }
+
+        private void StoryModeMarkMissionCompleteButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+            SetSelectedMissionCompleted(true);
+
+        private void StoryModeMarkMissionIncompleteButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+            SetSelectedMissionCompleted(false);
+
+        private void StoryModeCompleteUpToButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (storyModeEditableDocument == null)
+                return;
+            StoryMission? mission = SelectedStoryModeMission();
+            if (mission == null)
+                return;
+            try
+            {
+                storyModeEditableDocument.Missions.CompleteUpTo(mission);
+                RefreshStoryModeMissionComboLabels();
+                RefreshStoryModeMissionStatus();
+                RefreshStoryModeChecklistLabel();
+                StoryModeActionResultLabel.Text =
+                    $"Applied (not yet exported): completed every story mission up to and including {mission.Name}.";
+                Log($"Story Mode: completed story path up to {mission.Code} in memory.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Complete-up-to failed: " + ex.Message;
+                Log("Story Mode complete-up-to error: " + ex.Message);
             }
         }
 

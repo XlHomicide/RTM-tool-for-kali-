@@ -9,39 +9,46 @@ namespace AriseOutfitRtm.Core.StoryMode
     /// decrypted block layout (PSIN/PMAP/PSCH/CHKS, a RAGE "PSO" document) are
     /// both verified, from two independent public sources - see
     /// src/AriseOutfitRtm.Core/StoryMode/SaveFormat and
-    /// THIRD_PARTY_LICENSES/NOTICE-StoryMode-SaveFormat.txt. So money and the
-    /// seven per-character ability stats are now genuinely readable/writable
+    /// THIRD_PARTY_LICENSES/NOTICE-StoryMode-SaveFormat.txt. So money, the
+    /// seven per-character ability stats, the story missions (completion,
+    /// order, the 100% checklist and FL_CO_ stats they update), and the 100%
+    /// checklist directly are now genuinely readable/writable
     /// (<see cref="GtaVPs4SaveDocument"/>).
     ///
     /// What is still NOT solved, and why:
     ///  - The PS4 console's OWN save-container wrapper (its per-console/account
     ///    "keystone"/pfsSKKey, PS4 developer wiki "Sealedkey / pfsSKKey") is a
-    ///    separate, outer layer Sony does not publish. This tool's money/stats
-    ///    editor needs a save that has already had that layer removed (e.g. via
-    ///    Apollo Save Tool or Save Mounter on your own jailbroken PS4) - it does
-    ///    not invent that key either.
-    ///  - Mission/story progression, inventory/weapons, and vehicles/properties
-    ///    are not implemented yet: they need a larger port of the RAGE PSO tree
-    ///    walker than this round covered, not a missing key. That is an
-    ///    engineering gap, tracked honestly below, not a cryptographic one.
+    ///    separate, outer layer Sony does not publish. This tool's editors need
+    ///    a save that has already had that layer removed (e.g. via Apollo Save
+    ///    Tool or Save Mounter on your own jailbroken PS4) - it does not invent
+    ///    that key either.
+    ///  - Strangers and Freaks missions, inventory/weapons, and
+    ///    vehicles/properties are not implemented yet: they need a larger port
+    ///    of the RAGE PSO tree walker than this round covered, not a missing
+    ///    key. That is an engineering gap, tracked honestly below, not a
+    ///    cryptographic one.
     /// </summary>
     public sealed class SaveContentInspection
     {
         /// <summary>True: money and the seven per-character ability stats are implemented and tested.</summary>
         public bool MoneyAndStatsEditingSupported => true;
 
-        /// <summary>Still not implemented: mission/story progress, inventory/weapons, vehicles/properties.</summary>
+        /// <summary>True: story mission completion/order and the 100% checklist are implemented and tested.</summary>
+        public bool MissionProgressEditingSupported => true;
+
+        /// <summary>Still not implemented: Strangers and Freaks, inventory/weapons, vehicles/properties.</summary>
         public bool FullProgressionEditingSupported => false;
 
         public string BlockerReason { get; init; } =
-            "Money and the seven per-character ability stats (stamina, shooting, strength, stealth, " +
-            "flying, driving, lung capacity) are implemented and tested below, using a verified AES key " +
-            "and block layout for GTA V's PS3/PS4 save content (see THIRD_PARTY_LICENSES). That editor " +
-            "needs a save that has already had the PS4 console's own save-container wrapper removed " +
-            "(its per-console/account key is still not public) - e.g. via Apollo Save Tool or Save " +
-            "Mounter on your own jailbroken PS4. Mission progress, inventory/weapons and " +
-            "vehicles/properties are not implemented yet - that needs a larger save-structure port, " +
-            "not a missing key, and is the next step.";
+            "Money, the seven per-character ability stats (stamina, shooting, strength, stealth, " +
+            "flying, driving, lung capacity), the story missions (completion, order, the matching " +
+            "FL_CO_ stat) and the 100% checklist are implemented and tested below, using a verified " +
+            "AES key and block layout for GTA V's PS3/PS4 save content (see THIRD_PARTY_LICENSES). " +
+            "Those editors need a save that has already had the PS4 console's own save-container " +
+            "wrapper removed (its per-console/account key is still not public) - e.g. via Apollo Save " +
+            "Tool or Save Mounter on your own jailbroken PS4. Strangers and Freaks missions, " +
+            "inventory/weapons and vehicles/properties are not implemented yet - that needs a larger " +
+            "save-structure port, not a missing key, and is the next step.";
 
         public SaveKind Kind { get; init; }
     }
