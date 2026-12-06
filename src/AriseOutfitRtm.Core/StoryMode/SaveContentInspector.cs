@@ -11,8 +11,9 @@ namespace AriseOutfitRtm.Core.StoryMode
     /// src/AriseOutfitRtm.Core/StoryMode/SaveFormat and
     /// THIRD_PARTY_LICENSES/NOTICE-StoryMode-SaveFormat.txt. So money, the
     /// seven per-character ability stats, the story missions (completion,
-    /// order, the 100% checklist and FL_CO_ stats they update), and the 100%
-    /// checklist directly are now genuinely readable/writable
+    /// order, the 100% checklist and FL_CO_ stats they update), the 100%
+    /// checklist directly, and every catalogued weapon/ammo/attachment/tint
+    /// for all three protagonists are now genuinely readable/writable
     /// (<see cref="GtaVPs4SaveDocument"/>).
     ///
     /// What is still NOT solved, and why:
@@ -22,11 +23,10 @@ namespace AriseOutfitRtm.Core.StoryMode
     ///    a save that has already had that layer removed (e.g. via Apollo Save
     ///    Tool or Save Mounter on your own jailbroken PS4) - it does not invent
     ///    that key either.
-    ///  - Strangers and Freaks missions, inventory/weapons, and
-    ///    vehicles/properties are not implemented yet: they need a larger port
-    ///    of the RAGE PSO tree walker than this round covered, not a missing
-    ///    key. That is an engineering gap, tracked honestly below, not a
-    ///    cryptographic one.
+    ///  - Strangers and Freaks missions and vehicles/properties are not
+    ///    implemented yet: they need a further port of the RAGE PSO tree
+    ///    walker than this round covered, not a missing key. That is an
+    ///    engineering gap, tracked honestly below, not a cryptographic one.
     /// </summary>
     public sealed class SaveContentInspection
     {
@@ -36,18 +36,22 @@ namespace AriseOutfitRtm.Core.StoryMode
         /// <summary>True: story mission completion/order and the 100% checklist are implemented and tested.</summary>
         public bool MissionProgressEditingSupported => true;
 
-        /// <summary>Still not implemented: Strangers and Freaks, inventory/weapons, vehicles/properties.</summary>
+        /// <summary>True: every catalogued weapon's ownership, ammo, attachments and tint are implemented and tested.</summary>
+        public bool WeaponEditingSupported => true;
+
+        /// <summary>Still not implemented: Strangers and Freaks, vehicles/properties.</summary>
         public bool FullProgressionEditingSupported => false;
 
         public string BlockerReason { get; init; } =
             "Money, the seven per-character ability stats (stamina, shooting, strength, stealth, " +
             "flying, driving, lung capacity), the story missions (completion, order, the matching " +
-            "FL_CO_ stat) and the 100% checklist are implemented and tested below, using a verified " +
-            "AES key and block layout for GTA V's PS3/PS4 save content (see THIRD_PARTY_LICENSES). " +
-            "Those editors need a save that has already had the PS4 console's own save-container " +
-            "wrapper removed (its per-console/account key is still not public) - e.g. via Apollo Save " +
-            "Tool or Save Mounter on your own jailbroken PS4. Strangers and Freaks missions, " +
-            "inventory/weapons and vehicles/properties are not implemented yet - that needs a larger " +
+            "FL_CO_ stat), the 100% checklist, and every catalogued weapon (ownership, ammo, " +
+            "attachments, tint) for all three protagonists are implemented and tested below, using " +
+            "a verified AES key and block layout for GTA V's PS3/PS4 save content (see " +
+            "THIRD_PARTY_LICENSES). Those editors need a save that has already had the PS4 console's " +
+            "own save-container wrapper removed (its per-console/account key is still not public) - " +
+            "e.g. via Apollo Save Tool or Save Mounter on your own jailbroken PS4. Strangers and " +
+            "Freaks missions and vehicles/properties are not implemented yet - that needs a further " +
             "save-structure port, not a missing key, and is the next step.";
 
         public SaveKind Kind { get; init; }

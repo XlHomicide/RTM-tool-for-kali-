@@ -13,8 +13,14 @@ is adapted from two third-party, publicly available sources:
    Used for: the decrypted body's block container format (4-byte id + big-endian
    size, ending in a CHKS block), the PSIN stat-table layout and binary search,
    the RAGE PSO tree parser (PsoDocument/PsoNode), the player-ped struct field
-   hashes (health/armor/special ability/wanted level/position/heading), and the
-   per-character stat name catalog (e.g. SP0_TOTAL_CASH, SP0_STAMINA).
+   hashes (health/armor/special ability/wanted level/position/heading), the
+   per-character stat name catalog (e.g. SP0_TOTAL_CASH, SP0_STAMINA), the
+   story mission flow records and completion-order counter (StoryMissions.cs,
+   CompletionOrder.cs - ported from Features/StoryMissions.cs and the shared
+   completion-order helper), the 100% checklist table (Checklist.cs - ported
+   from Features/Checklist.cs), and the WEAPONS slot-table layout, weapon
+   catalog, attachments and tints (WeaponStore.cs - ported from
+   Features/WeaponStore.cs).
    This source targets GTA V's PC save format; the PS4-specific outer header and
    key (item 1 above) were combined with it because, per public research, PC and
    PS4/PS5 saves share the same inner RAGE PSO body and differ only in the outer
@@ -22,7 +28,8 @@ is adapted from two third-party, publicly available sources:
    License text: GtaVEditor_Apache-2.0.txt in this folder.
 
 Neither source's key material or algorithm was invented by this project; both
-were read directly from the cited public repositories. The note in
-src/AriseOutfitRtm.Core/StoryMode/SaveFormat/README.md documents, file by file,
-what in this project's code is a direct adaptation vs. new PS4-specific glue
-code written for this project.
+were read directly from the cited public repositories. The attribution comment
+at the top of each file in src/AriseOutfitRtm.Core/StoryMode/SaveFormat/ names
+exactly which upstream file it was adapted from and under which license; any
+code without such a comment (e.g. GtaVPs4SaveDocument.cs, SaveErrors.cs) is
+this project's own orchestration/glue code.

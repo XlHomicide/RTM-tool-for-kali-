@@ -1736,7 +1736,8 @@ namespace AriseOutfitRtm.Gui
                 RefreshStoryModeCashDisplay();
                 RefreshStoryModeStatDisplay();
                 LoadStoryModeMissionList();
-                Log($"Story Mode: loaded '{path}' for money/stats/mission editing.");
+                LoadStoryModeWeaponList();
+                Log($"Story Mode: loaded '{path}' for money/stats/mission/weapon editing.");
             }
             catch (Exception ex)
             {
@@ -1744,6 +1745,7 @@ namespace AriseOutfitRtm.Gui
                 StoryModeEditableStatusLabel.Text = "Load failed: " + ex.Message;
                 StoryModeEditableStatusLabel.Foreground = Brushes.OrangeRed;
                 LoadStoryModeMissionList();
+                LoadStoryModeWeaponList();
                 Log("Story Mode editable-load error: " + ex.Message);
             }
         }
@@ -1992,6 +1994,184 @@ namespace AriseOutfitRtm.Gui
             {
                 StoryModeActionResultLabel.Text = "Complete-up-to failed: " + ex.Message;
                 Log("Story Mode complete-up-to error: " + ex.Message);
+            }
+        }
+
+        // ---- Story Mode Studio: weapons & inventory editor ----------------------
+        // Reads and writes the save's actual WEAPONS slot tables via WeaponStore/
+        // CharacterWeapon (AriseOutfitRtm.Core.StoryMode.SaveFormat). If a save's
+        // slot layout doesn't match what is implemented, this fails gracefully and
+        // disables these controls without blocking the other editors above.
+
+        private void LoadStoryModeWeaponList()
+        {
+            StoryModeWeaponCombo.Items.Clear();
+            StoryModeWeaponCharacterCombo.IsEnabled = false;
+            StoryModeWeaponCombo.IsEnabled = false;
+            RefreshStoryModeWeaponDisplay();
+
+            if (storyModeEditableDocument == null)
+                return;
+            try
+            {
+                WeaponInventory inventory = storyModeEditableDocument.Weapons; // force load/validate the slot layout now
+                foreach (WeaponInfo w in WeaponCatalog.All)
+                    StoryModeWeaponCombo.Items.Add($"{w.Label} ({w.Category})");
+                StoryModeWeaponCharacterCombo.IsEnabled = true;
+                StoryModeWeaponCombo.IsEnabled = StoryModeWeaponCombo.Items.Count > 0;
+                if (StoryModeWeaponCombo.IsEnabled)
+                    StoryModeWeaponCombo.SelectedIndex = 0;
+                if (!inventory.Complete)
+                    StoryModeWeaponStatusLabel.Text = "Warning: this save's weapon slot layout is non-standard; some weapons may be missing.";
+                RefreshStoryModeWeaponDisplay();
+            }
+            catch (Exception ex)
+            {
+                StoryModeWeaponStatusLabel.Text = "Weapon data unavailable for this save: " + ex.Message;
+                Log("Story Mode weapon-load error: " + ex.Message);
+            }
+        }
+
+        private CharacterWeapon? SelectedStoryModeWeapon()
+        {
+            if (storyModeEditableDocument == null)
+                return null;
+            int characterIndex = StoryModeWeaponCharacterCombo.SelectedIndex;
+            int weaponIndex = StoryModeWeaponCombo.SelectedIndex;
+            if (characterIndex < 0 || characterIndex >= StatCatalog.Characters.Length ||
+                weaponIndex < 0 || weaponIndex >= WeaponCatalog.All.Count)
+                return null;
+            string character = StatCatalog.Characters[characterIndex];
+            WeaponInfo weapon = WeaponCatalog.All[weaponIndex];
+            try
+            {
+                return storyModeEditableDocument.Weapons.FirstOrDefault(w => w.Character == character && w.Weapon.Id == weapon.Id);
+            }
+            catch (SaveFormatException)
+            {
+                return null;
+            }
+        }
+
+        private void StoryModeWeaponPicker_SelectionChanged(object? sender, SelectionChangedEventArgs e) => RefreshStoryModeWeaponDisplay();
+
+        private void RefreshStoryModeWeaponDisplay()
+        {
+            CharacterWeapon? weapon = SelectedStoryModeWeapon();
+            if (weapon == null)
+            {
+                StoryModeWeaponStatusLabel.Text = "—";
+                StoryModeGiveWeaponButton.IsEnabled = false;
+                StoryModeRemoveWeaponButton.IsEnabled = false;
+                StoryModeFitAttachmentsButton.IsEnabled = false;
+                StoryModeAmmoBox.IsEnabled = false;
+                StoryModeApplyAmmoButton.IsEnabled = false;
+                return;
+            }
+
+            string status;
+            if (weapon.Owned)
+            {
+                status = weapon.Weapon.UsesAmmo
+                    ? $"Owned. Ammo: {weapon.Ammo:N0} / {weapon.Weapon.MaxAmmo:N0}."
+                    : "Owned. Does not use ammo.";
+                if (weapon.CanTint)
+                    status += $" Tint: {WeaponTints.Names[weapon.Tint]}.";
+                if (weapon.Attachments.Count > 0)
+                    status += $" Attachments fitted: {weapon.Attachments.Count(a => weapon.HasAttachment(a))}/{weapon.Attachments.Count}.";
+            }
+            else
+            {
+                status = "Not owned.";
+            }
+            StoryModeWeaponStatusLabel.Text = status;
+
+            StoryModeGiveWeaponButton.IsEnabled = !weapon.Owned;
+            StoryModeRemoveWeaponButton.IsEnabled = weapon.Owned;
+            StoryModeFitAttachmentsButton.IsEnabled = weapon.Owned && weapon.Attachments.Count > 0;
+            StoryModeAmmoBox.IsEnabled = weapon.Owned && weapon.Weapon.UsesAmmo;
+            StoryModeApplyAmmoButton.IsEnabled = weapon.Owned && weapon.Weapon.UsesAmmo;
+            StoryModeAmmoBox.Text = "";
+        }
+
+        private void StoryModeGiveWeaponButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            CharacterWeapon? weapon = SelectedStoryModeWeapon();
+            if (weapon == null)
+                return;
+            try
+            {
+                weapon.Give();
+                RefreshStoryModeWeaponDisplay();
+                StoryModeActionResultLabel.Text = $"Applied (not yet exported): gave {weapon.Character} the {weapon.Weapon.Label}.";
+                Log($"Story Mode: gave {weapon.Character} {weapon.Weapon.Id} in memory.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Give weapon failed: " + ex.Message;
+                Log("Story Mode give-weapon error: " + ex.Message);
+            }
+        }
+
+        private void StoryModeRemoveWeaponButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            CharacterWeapon? weapon = SelectedStoryModeWeapon();
+            if (weapon == null)
+                return;
+            try
+            {
+                weapon.Remove();
+                RefreshStoryModeWeaponDisplay();
+                StoryModeActionResultLabel.Text = $"Applied (not yet exported): took the {weapon.Weapon.Label} away from {weapon.Character}.";
+                Log($"Story Mode: removed {weapon.Character} {weapon.Weapon.Id} in memory.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Remove weapon failed: " + ex.Message;
+                Log("Story Mode remove-weapon error: " + ex.Message);
+            }
+        }
+
+        private void StoryModeFitAttachmentsButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            CharacterWeapon? weapon = SelectedStoryModeWeapon();
+            if (weapon == null)
+                return;
+            try
+            {
+                weapon.FitAllAttachments();
+                RefreshStoryModeWeaponDisplay();
+                StoryModeActionResultLabel.Text = $"Applied (not yet exported): fitted {weapon.Character}'s {weapon.Weapon.Label} with its best attachments.";
+                Log($"Story Mode: fitted attachments on {weapon.Character} {weapon.Weapon.Id} in memory.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Fit attachments failed: " + ex.Message;
+                Log("Story Mode fit-attachments error: " + ex.Message);
+            }
+        }
+
+        private void StoryModeApplyAmmoButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            CharacterWeapon? weapon = SelectedStoryModeWeapon();
+            if (weapon == null)
+                return;
+            if (!int.TryParse(StoryModeAmmoBox.Text?.Trim(), out int value))
+            {
+                StoryModeActionResultLabel.Text = "Enter a whole number for ammo.";
+                return;
+            }
+            try
+            {
+                weapon.Ammo = value;
+                RefreshStoryModeWeaponDisplay();
+                StoryModeActionResultLabel.Text = $"Applied (not yet exported): {weapon.Character}'s {weapon.Weapon.Label} ammo -> {value:N0}.";
+                Log($"Story Mode: set {weapon.Character} {weapon.Weapon.Id} ammo to {value} in memory.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Apply ammo failed: " + ex.Message;
+                Log("Story Mode apply-ammo error: " + ex.Message);
             }
         }
 

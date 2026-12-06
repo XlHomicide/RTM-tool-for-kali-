@@ -382,9 +382,36 @@
             </WrapPanel>
             <TextBlock DockPanel.Dock="Top" Name="StoryModeChecklistLabel" Text="100% checklist: —" FontSize="11" Foreground="Gray" Margin="0,0,0,10" />
 
+            <TextBlock DockPanel.Dock="Top" Text="Weapons &amp; inventory (verified-editable)" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <TextBlock DockPanel.Dock="Left" Text="Character:" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12" />
+              <ComboBox Name="StoryModeWeaponCharacterCombo" Width="110" SelectedIndex="0" IsEnabled="False"
+                        SelectionChanged="StoryModeWeaponPicker_SelectionChanged">
+                <ComboBoxItem Content="Michael" />
+                <ComboBoxItem Content="Franklin" />
+                <ComboBoxItem Content="Trevor" />
+              </ComboBox>
+              <ComboBox Name="StoryModeWeaponCombo" Margin="6,0,0,0" HorizontalAlignment="Stretch" IsEnabled="False"
+                        SelectionChanged="StoryModeWeaponPicker_SelectionChanged" />
+            </DockPanel>
+            <TextBlock DockPanel.Dock="Top" Name="StoryModeWeaponStatusLabel" Text="—" FontSize="12" Margin="0,0,0,6" />
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <Button Name="StoryModeGiveWeaponButton" Content="Give weapon" IsEnabled="False"
+                      Click="StoryModeGiveWeaponButton_Click" Margin="0,0,6,6" />
+              <Button Name="StoryModeRemoveWeaponButton" Content="Remove weapon" IsEnabled="False"
+                      Click="StoryModeRemoveWeaponButton_Click" Margin="0,0,6,6" />
+              <Button Name="StoryModeFitAttachmentsButton" Content="Fit all attachments" IsEnabled="False"
+                      Click="StoryModeFitAttachmentsButton_Click" Margin="0,0,6,6" />
+            </WrapPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+              <TextBlock DockPanel.Dock="Left" Text="Ammo:" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12" />
+              <Button DockPanel.Dock="Right" Name="StoryModeApplyAmmoButton" Content="Apply ammo" IsEnabled="False"
+                      Click="StoryModeApplyAmmoButton_Click" Margin="6,0,0,0" />
+              <TextBox Name="StoryModeAmmoBox" Watermark="New ammo amount" IsEnabled="False" />
+            </DockPanel>
+
             <WrapPanel DockPanel.Dock="Top">
               <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Strangers &amp; Freaks — locked" FontSize="11" Foreground="Gray" /></Border>
-              <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Inventory &amp; weapons — locked" FontSize="11" Foreground="Gray" /></Border>
               <Border Classes="lockedChip" Margin="0,0,8,8"><TextBlock Text="Vehicles &amp; properties — locked" FontSize="11" Foreground="Gray" /></Border>
             </WrapPanel>
           </DockPanel>

@@ -121,13 +121,24 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
         private const int TableRegionOffset = 0;
         private static readonly int FlowRegionOffset = ChecklistEntryCount * ChecklistEntryStride;
         private static readonly int CounterRegionOffset = FlowRegionOffset + MissionRecordCount * MissionRecordStride;
-        public static readonly int ScriptDataRegionLength = CounterRegionOffset + 4;
+        private static readonly int MissionsRegionLength = CounterRegionOffset + 4;
+
+        // WEAPONS: 3 characters, each 2 flat slot tables (base game, DLC) of stride-5-int slots, wide enough
+        // to hold every slot index WeaponCatalog.All actually uses (39 base slots, 21 DLC slots).
+        public const int WeaponSlotStride = 5, BaseWeaponSlots = 39, DlcWeaponSlots = 21;
+        private static readonly int BaseTableBytes = BaseWeaponSlots * WeaponSlotStride * 4;
+        private static readonly int DlcTableBytes = DlcWeaponSlots * WeaponSlotStride * 4;
+        private static readonly int CharacterWeaponsBytes = BaseTableBytes + DlcTableBytes;
+        private static readonly int WeaponsRegionOffset = MissionsRegionLength;
+        private static readonly int WeaponsRegionLength = 3 * CharacterWeaponsBytes;
+        public static readonly int ScriptDataRegionLength = WeaponsRegionOffset + WeaponsRegionLength;
 
         // Arbitrary, internally-consistent schema/struct type hashes - not real game hashes, just unique ids
         // this synthetic schema uses to cross-reference its own struct definitions.
         private const uint R0Hash = 0x10000001, R1Hash = 0x10000002, R2Hash = 0x10000003, R3Hash = 0x10000004,
             TableHash = 0x10000005, EntryHash = 0x10000006, FlowHash = 0x10000007, RecordHash = 0x10000008,
-            CounterHash = 0x10000009;
+            CounterHash = 0x10000009, WeaponsHash = 0x1000000A, CharacterHash = 0x1000000B,
+            BaseWeaponTableHash = 0x1000000C, DlcWeaponTableHash = 0x1000000D;
 
         // Field name hashes StoryMissions.cs / Checklist.cs look for; must match those exactly.
         private const uint G1 = 0x4B041FD7, G2 = 0x77714C97, G3 = 0x412DDFE6; // CompletionOrder.ScriptDataPath
@@ -136,6 +147,8 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
         private const uint FlowField = 0x2FC0B451, RecordsField = 0x739B7568, CounterStructField = 0x83B9CA30,
             CounterField = 0xFAA57378; // StoryMissions.cs / CompletionOrder.cs
         private const uint ElementDescriptor = 0x100;
+        private static readonly uint WeaponsField = GtaHash.JoaatExactCase("WEAPONS"); // WeaponStore.cs: pso.FindStruct("WEAPONS")
+        private const uint Slot0WeaponField = 0x6DBFBC23, Slot1WeaponField = 0x7866D171; // WeaponStore.cs
 
         /// <summary>
         /// Builds the raw bytes of the "script save data" (g_savedGlobals) region this project's
@@ -172,7 +185,37 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
             }
 
             BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(CounterRegionOffset), 0);
+
+            // WEAPONS: all slots zeroed (not owned) except a couple of test weapons, so Owned/Give/Remove/
+            // Ammo have real data to exercise. Slot layout: 5 ints [weapon hash, ammo, attachments, tint, -1].
+            WriteWeaponSlot(region, WeaponsRegionOffset + 0 * CharacterWeaponsBytes, 8, "WEAPON_PISTOL", 250); // Michael, base
+            WriteWeaponSlot(region, WeaponsRegionOffset + 1 * CharacterWeaponsBytes + BaseTableBytes, 1, "WEAPON_SNSPISTOL", 12); // Franklin, DLC
+
             return region;
+        }
+
+        private static void WriteWeaponSlot(byte[] region, int tableOffset, int slot, string weaponId, int ammo)
+        {
+            Span<byte> s = region.AsSpan(tableOffset + slot * WeaponSlotStride * 4, WeaponSlotStride * 4);
+            BinaryPrimitives.WriteUInt32BigEndian(s, GtaHash.Joaat(weaponId));
+            BinaryPrimitives.WriteInt32BigEndian(s[4..], ammo);
+            BinaryPrimitives.WriteInt32BigEndian(s[8..], 0); // attachments
+            BinaryPrimitives.WriteInt32BigEndian(s[12..], 0); // tint
+            BinaryPrimitives.WriteInt32BigEndian(s[16..], -1);
+        }
+
+        /// <summary>The 12-byte PSCH field descriptors for one flat weapon slot table (a run of SInt fields, stride 5,
+        /// with the two name hashes WeaponStore.cs's SlotStride scan looks for at field index 0 and 5).</summary>
+        private static byte[][] BuildWeaponTableFields(int slots)
+        {
+            int count = slots * WeaponSlotStride;
+            byte[][] fields = new byte[count][];
+            for (int i = 0; i < count; i++)
+            {
+                uint hash = i == 0 ? Slot0WeaponField : i == WeaponSlotStride ? Slot1WeaponField : (uint)(0xD0000000 + i);
+                fields[i] = EncodeSchemaField(hash, PsoType.SInt, 0, i * 4, 0);
+            }
+            return fields;
         }
 
         private static byte[] EncodeSchemaField(uint nameHash, PsoType type, byte subtype, int offset, uint reference)
@@ -217,7 +260,8 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
                 (R3Hash, EncodeStructBody(ScriptDataRegionLength,
                     EncodeSchemaField(TableField, PsoType.Structure, 0, TableRegionOffset, TableHash),
                     EncodeSchemaField(FlowField, PsoType.Structure, 0, FlowRegionOffset, FlowHash),
-                    EncodeSchemaField(CounterStructField, PsoType.Structure, 0, CounterRegionOffset, CounterHash))),
+                    EncodeSchemaField(CounterStructField, PsoType.Structure, 0, CounterRegionOffset, CounterHash),
+                    EncodeSchemaField(WeaponsField, PsoType.Structure, 0, WeaponsRegionOffset, WeaponsHash))),
                 (TableHash, EncodeStructBody(ChecklistEntryCount * ChecklistEntryStride, Enumerable.Range(0, ChecklistEntryCount)
                     .Select(i => EncodeSchemaField((uint)(0xAAAA0000 + i), PsoType.Structure, 0, i * ChecklistEntryStride, EntryHash))
                     .ToArray())),
@@ -239,6 +283,14 @@ namespace AriseOutfitRtm.Core.Tests.StoryMode.SaveFormat
                     EncodeSchemaField(0xBBBB0004, PsoType.SInt, 0, 16, 0),
                     EncodeSchemaField(0xBBBB0005, PsoType.Float, 0, 20, 0))),
                 (CounterHash, EncodeStructBody(4, EncodeSchemaField(CounterField, PsoType.SInt, 0, 0, 0))),
+                (WeaponsHash, EncodeStructBody(3 * CharacterWeaponsBytes, Enumerable.Range(0, 3)
+                    .Select(c => EncodeSchemaField((uint)(0xCCCC0000 + c), PsoType.Structure, 0, c * CharacterWeaponsBytes, CharacterHash))
+                    .ToArray())),
+                (CharacterHash, EncodeStructBody(CharacterWeaponsBytes,
+                    EncodeSchemaField(0xCCCC1000, PsoType.Structure, 0, 0, BaseWeaponTableHash),
+                    EncodeSchemaField(0xCCCC1001, PsoType.Structure, 0, BaseTableBytes, DlcWeaponTableHash))),
+                (BaseWeaponTableHash, EncodeStructBody(BaseTableBytes, BuildWeaponTableFields(BaseWeaponSlots))),
+                (DlcWeaponTableHash, EncodeStructBody(DlcTableBytes, BuildWeaponTableFields(DlcWeaponSlots))),
             ];
 
             int indexSize = 4 + structs.Length * 8;

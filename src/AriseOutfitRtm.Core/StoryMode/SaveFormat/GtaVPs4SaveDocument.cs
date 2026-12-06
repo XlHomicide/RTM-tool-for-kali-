@@ -52,6 +52,11 @@ namespace AriseOutfitRtm.Core.StoryMode.SaveFormat
             catch (SaveFormatException) { return null; }
         }
 
+        private WeaponInventory? weapons;
+
+        /// <summary>Every catalogued weapon for every character, owned or not.</summary>
+        public WeaponInventory Weapons => weapons ??= WeaponStore.Load(Pso);
+
         public string Title
         {
             get => file.Title;
