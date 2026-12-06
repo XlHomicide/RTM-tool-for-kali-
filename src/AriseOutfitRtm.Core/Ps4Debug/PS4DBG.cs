@@ -20,6 +20,7 @@ namespace AriseOutfitRtm.Core.Ps4Debug
         private const int NetMaxLength = 0x20000; // 128kb, matches server rx/tx buffer
         private const uint CmdPacketMagic = 0xFFAABBCC;
         private const int CmdPacketSize = 12;
+        private const int ConnectTimeoutMs = 5000;
 
         private enum Cmd : uint
         {
@@ -57,6 +58,13 @@ namespace AriseOutfitRtm.Core.Ps4Debug
             sock = new Socket(endpoint.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
         }
 
+        /// <summary>
+        /// Connects with a bounded timeout. A refused connection (nothing listening)
+        /// still fails immediately with the usual SocketException; only a console
+        /// that is unreachable/unresponsive (bad IP, firewalled, powered off) is now
+        /// bounded to <see cref="ConnectTimeoutMs"/> instead of hanging on the OS's
+        /// default TCP connect timeout (which can be a minute or more).
+        /// </summary>
         public bool Connect()
         {
             if (IsConnected)
@@ -68,7 +76,16 @@ namespace AriseOutfitRtm.Core.Ps4Debug
             sock.ReceiveTimeout = 10_000;
             sock.SendTimeout = 10_000;
 
-            sock.Connect(endpoint);
+            IAsyncResult result = sock.BeginConnect(endpoint, null, null);
+            bool signaled = result.AsyncWaitHandle.WaitOne(ConnectTimeoutMs);
+            if (!signaled)
+            {
+                try { sock.Close(); } catch { /* best-effort */ }
+                throw new TimeoutException(
+                    $"No response from {endpoint.Address}:{Ps4dbgPort} within {ConnectTimeoutMs / 1000}s.");
+            }
+
+            sock.EndConnect(result); // throws the usual SocketException if the connection was refused
             IsConnected = true;
             return true;
         }

@@ -54,6 +54,11 @@ namespace AriseOutfitRtm.Gui
 
             BuildComponentRows();
             RefreshPresetList();
+            UpdatePreview();
+
+            string? lastIp = AppSettings.LoadLastIp();
+            if (!string.IsNullOrWhiteSpace(lastIp))
+                IpTextBox.Text = lastIp;
 
             try
             {
@@ -67,7 +72,8 @@ namespace AriseOutfitRtm.Gui
                 Log("Configuration error: " + ex.Message);
             }
 
-            NameBox.TextChanged += (_, _) => UpdateNameCounter();
+            NameBox.TextChanged += (_, _) => { UpdateNameCounter(); UpdatePreview(); };
+            PresetSearchBox.TextChanged += (_, _) => RefreshPresetList();
         }
 
         // ---- logging / status --------------------------------------------------
@@ -84,6 +90,9 @@ namespace AriseOutfitRtm.Gui
             StatusLabel.Foreground = brush;
         }
 
+        /// <summary>Shows/hides the indeterminate progress bar during any network round trip.</summary>
+        private void SetBusy(bool busy) => BusyIndicator.IsVisible = busy;
+
         // ---- connection ---------------------------------------------------------
 
         private async void ConnectPs4Button_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
@@ -94,8 +103,15 @@ namespace AriseOutfitRtm.Gui
                 Log("Enter the PS4 IP address first.");
                 return;
             }
+            if (!System.Net.IPAddress.TryParse(ip, out _))
+            {
+                Log($"'{ip}' is not a valid IP address (expected e.g. 192.168.1.50).");
+                SetStatus("Invalid IP address", Brushes.OrangeRed);
+                return;
+            }
 
             ConnectPs4Button.IsEnabled = false;
+            SetBusy(true);
             SetStatus("Connecting to PS4...", Brushes.Orange);
             try
             {
@@ -107,6 +123,7 @@ namespace AriseOutfitRtm.Gui
                     FirmwareLabel.Text = $"FW: {session.Connection.GetConsoleFirmwareText()}";
                     ConnectGameButton.IsEnabled = true;
                     DisconnectButton.IsEnabled = true;
+                    AppSettings.SaveLastIp(ip);
                 }
                 else
                 {
@@ -120,12 +137,17 @@ namespace AriseOutfitRtm.Gui
                 SetStatus("PS4 connection error", Brushes.OrangeRed);
                 ConnectPs4Button.IsEnabled = true;
             }
+            finally
+            {
+                SetBusy(false);
+            }
         }
 
         private async void ConnectGameButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
             string ip = IpTextBox.Text?.Trim() ?? string.Empty;
             ConnectGameButton.IsEnabled = false;
+            SetBusy(true);
             SetStatus("Connecting to GTA V...", Brushes.Orange);
             try
             {
@@ -140,7 +162,7 @@ namespace AriseOutfitRtm.Gui
                     SetStatus($"GTA V found (PID {result.Pid})", Brushes.LightGreen);
                     attached = true;
                     SetOutfitControlsEnabled(true);
-                    RefreshOutfits();
+                    await RefreshOutfitsAsync();
                 }
                 else
                 {
@@ -153,6 +175,10 @@ namespace AriseOutfitRtm.Gui
                 Log("ERROR: " + ex.Message);
                 SetStatus("GTA V lookup error", Brushes.OrangeRed);
                 ConnectGameButton.IsEnabled = true;
+            }
+            finally
+            {
+                SetBusy(false);
             }
         }
 
@@ -173,14 +199,23 @@ namespace AriseOutfitRtm.Gui
             Log("Disconnected.");
         }
 
+        /// <summary>Clears the name and every component field so an outfit can be built from a blank slate, without touching the console or needing a slot selected.</summary>
+        private void NewOutfitButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            NameBox.Text = string.Empty;
+            foreach (TextBox box in drawBoxes.Values) box.Text = string.Empty;
+            foreach (TextBox box in texBoxes.Values) box.Text = string.Empty;
+            Log("Started a new blank outfit.");
+        }
+
         private void SetOutfitControlsEnabled(bool enabled)
         {
             RefreshButton.IsEnabled = enabled;
             SaveNameButton.IsEnabled = enabled && SelectedSlot() >= 0;
             SaveComponentsButton.IsEnabled = enabled;
+            ApplyBuiltOutfitButton.IsEnabled = enabled;
             ApplyImportButton.IsEnabled = enabled;
             ImportFileButton.IsEnabled = enabled;
-            ExportFileButton.IsEnabled = enabled;
             LoadPresetButton.IsEnabled = enabled;
         }
 
@@ -188,19 +223,31 @@ namespace AriseOutfitRtm.Gui
 
         private void BuildComponentRows()
         {
-            ComponentsPanel.Children.Add(new TextBlock { Text = "Clothes", FontWeight = FontWeight.Bold, Margin = new Avalonia.Thickness(0, 4, 0, 2) });
-            foreach ((string label, string key) in ClothesParts)
-                ComponentsPanel.Children.Add(BuildComponentRow(label, key));
+            ComponentsPanel.Children.Add(BuildComponentSection("Clothes", ClothesParts));
+            ComponentsPanel.Children.Add(BuildComponentSection("Props", PropParts));
+        }
 
-            ComponentsPanel.Children.Add(new TextBlock { Text = "Props", FontWeight = FontWeight.Bold, Margin = new Avalonia.Thickness(0, 10, 0, 2) });
-            foreach ((string label, string key) in PropParts)
-                ComponentsPanel.Children.Add(BuildComponentRow(label, key));
+        private Control BuildComponentSection(string title, (string Label, string Key)[] parts)
+        {
+            StackPanel rows = new StackPanel { Spacing = 4 };
+            foreach ((string label, string key) in parts)
+                rows.Children.Add(BuildComponentRow(label, key));
+
+            return new Expander
+            {
+                Header = title,
+                IsExpanded = true,
+                Content = rows,
+                Margin = new Avalonia.Thickness(0, 4, 0, 2),
+            };
         }
 
         private Control BuildComponentRow(string label, string key)
         {
             TextBox draw = new TextBox { Width = 70, Watermark = "draw" };
             TextBox tex = new TextBox { Width = 70, Watermark = "tex" };
+            draw.TextChanged += (_, _) => UpdatePreview();
+            tex.TextChanged += (_, _) => UpdatePreview();
             drawBoxes[key] = draw;
             texBoxes[key] = tex;
 
@@ -217,9 +264,15 @@ namespace AriseOutfitRtm.Gui
             texBoxes[key].Text = tex.ToString(CultureInfo.InvariantCulture);
         }
 
-        private int Draw(string key) => int.Parse(drawBoxes[key].Text ?? "0", CultureInfo.InvariantCulture);
+        private int Draw(string key) => ParseOrZero(drawBoxes[key].Text);
 
-        private int Tex(string key) => int.Parse(texBoxes[key].Text ?? "0", CultureInfo.InvariantCulture);
+        private int Tex(string key) => ParseOrZero(texBoxes[key].Text);
+
+        // A box the user has cleared is an empty string, not null, so "?? 0" alone
+        // doesn't catch it; treat "empty/whitespace" as 0 rather than failing the
+        // whole save/export with "enter only integers" over one blank field.
+        private static int ParseOrZero(string? text) =>
+            string.IsNullOrWhiteSpace(text) ? 0 : int.Parse(text, CultureInfo.InvariantCulture);
 
         private void LoadComponentsIntoGrid(GTAOutfits.OutfitComponents c)
         {
@@ -246,27 +299,81 @@ namespace AriseOutfitRtm.Gui
             };
         }
 
+        // ---- live preview -----------------------------------------------------------
+
+        /// <summary>
+        /// Refreshes the read-only preview box from whatever is currently in the
+        /// component grid + name field, so an outfit can be built up and checked
+        /// entirely offline before Export, Save preset, or (once connected) Apply.
+        /// </summary>
+        private void UpdatePreview()
+        {
+            if (PreviewText == null || PreviewStatusLabel == null)
+                return;
+
+            GTAOutfits.OutfitComponents c;
+            try
+            {
+                c = ReadComponentsFromGrid();
+            }
+            catch (FormatException)
+            {
+                PreviewText.Text = string.Empty;
+                PreviewStatusLabel.Text = "Enter only integer values in the draw/texture fields.";
+                PreviewStatusLabel.Foreground = Brushes.OrangeRed;
+                PreviewBorder.BorderBrush = Brushes.OrangeRed;
+                return;
+            }
+
+            PreviewText.Text = OutfitImport.FormatFull(NameBox.Text, c);
+
+            List<string> errors = OutfitValidator.Validate(c);
+            if (NameBox.Text != null && !OutfitValidator.IsNameValid(NameBox.Text, out string? nameError) && nameError != null)
+                errors.Insert(0, nameError);
+
+            if (errors.Count > 0)
+            {
+                PreviewStatusLabel.Text = string.Join(" | ", errors);
+                PreviewStatusLabel.Foreground = Brushes.OrangeRed;
+                PreviewBorder.BorderBrush = Brushes.OrangeRed;
+            }
+            else
+            {
+                PreviewStatusLabel.Text = "Looks valid.";
+                PreviewStatusLabel.Foreground = Brushes.Gray;
+                PreviewBorder.BorderBrush = Brushes.Gray;
+            }
+        }
+
         // ---- slots ----------------------------------------------------------------
 
         private int SelectedSlot() => SlotListBox.SelectedIndex;
 
-        private void RefreshButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        private async void RefreshButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
             if (!attached)
             {
                 Log("Connect to the game first.");
                 return;
             }
-            RefreshOutfits();
-            Log("Outfit list refreshed.");
+            SetBusy(true);
+            try
+            {
+                await RefreshOutfitsAsync();
+                Log("Outfit list refreshed.");
+            }
+            finally
+            {
+                SetBusy(false);
+            }
         }
 
-        private void RefreshOutfits()
+        private async Task RefreshOutfitsAsync()
         {
             try
             {
                 int preferredSlot = SelectedSlot();
-                List<string> names = session.Outfits!.ReadNames().Select(n => n.Trim()).ToList();
+                List<string> names = await Task.Run(() => session.Outfits!.ReadNames().Select(n => n.Trim()).ToList());
                 SlotListBox.ItemsSource = names.Select((n, i) => $"{i + 1}. {(n.Length == 0 ? "(empty)" : n)}").ToList();
                 SlotListBox.SelectedIndex = preferredSlot >= 0 && preferredSlot < names.Count ? preferredSlot : (names.Count > 0 ? 0 : -1);
             }
@@ -276,7 +383,7 @@ namespace AriseOutfitRtm.Gui
             }
         }
 
-        private void SlotListBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+        private async void SlotListBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
         {
             int slot = SelectedSlot();
             SaveNameButton.IsEnabled = attached && slot >= 0;
@@ -286,15 +393,21 @@ namespace AriseOutfitRtm.Gui
                 return;
             }
 
+            SetBusy(true);
             try
             {
-                List<string> names = session.Outfits!.ReadNames();
+                List<string> names = await Task.Run(() => session.Outfits!.ReadNames());
+                GTAOutfits.OutfitComponents components = await Task.Run(() => session.Outfits!.ReadComponents(slot));
                 NameBox.Text = slot < names.Count ? names[slot] : string.Empty;
-                LoadComponentsIntoGrid(session.Outfits.ReadComponents(slot));
+                LoadComponentsIntoGrid(components);
             }
             catch (Exception ex)
             {
                 Log("Component read error: " + ex.Message);
+            }
+            finally
+            {
+                SetBusy(false);
             }
         }
 
@@ -308,7 +421,7 @@ namespace AriseOutfitRtm.Gui
             SaveNameButton.IsEnabled = attached && SelectedSlot() >= 0 && bytes <= OutfitValidator.MaxOutfitNameBytes;
         }
 
-        private void SaveNameButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        private async void SaveNameButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
             int slot = SelectedSlot();
             if (!attached || slot < 0)
@@ -321,22 +434,27 @@ namespace AriseOutfitRtm.Gui
                 return;
             }
 
+            SetBusy(true);
             try
             {
-                session.Outfits!.WriteName(slot, name);
+                await Task.Run(() => session.Outfits!.WriteName(slot, name));
                 NotifyConsole($"Outfit {slot + 1} updated!");
-                RefreshOutfits();
+                await RefreshOutfitsAsync();
                 Log($"Outfit slot {slot + 1}: name saved.");
             }
             catch (Exception ex)
             {
                 Log("Save error: " + ex.Message);
             }
+            finally
+            {
+                SetBusy(false);
+            }
         }
 
         // ---- components -------------------------------------------------------------
 
-        private void SaveComponentsButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        private async void SaveComponentsButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
             int slot = SelectedSlot();
             if (!attached || slot < 0)
@@ -365,15 +483,86 @@ namespace AriseOutfitRtm.Gui
                 return;
             }
 
+            SetBusy(true);
             try
             {
-                session.Outfits!.WriteComponents(slot, c);
+                await Task.Run(() => session.Outfits!.WriteComponents(slot, c));
                 NotifyConsole($"Slot {slot + 1} components saved!");
                 Log($"Outfit slot {slot + 1}: components saved.");
             }
             catch (Exception ex)
             {
                 Log("Component save error: " + ex.Message);
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        }
+
+        /// <summary>
+        /// The "build it locally first, then send it" step: takes whatever is
+        /// currently built in the name field + component grid (exactly what the
+        /// Preview panel is already showing) and writes name + all components to
+        /// the selected slot in one confirmed action, instead of two separate
+        /// Save name / Save components clicks.
+        /// </summary>
+        private async void ApplyBuiltOutfitButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            int slot = SelectedSlot();
+            if (!attached || slot < 0)
+            {
+                Log("Select an outfit slot first.");
+                return;
+            }
+
+            string name = NameBox.Text ?? string.Empty;
+            GTAOutfits.OutfitComponents c;
+            try
+            {
+                c = ReadComponentsFromGrid();
+            }
+            catch (FormatException)
+            {
+                Log("Enter only integer values in the component fields.");
+                return;
+            }
+
+            List<string> errors = OutfitValidator.Validate(c);
+            if (!OutfitValidator.IsNameValid(name, out string? nameError) && nameError != null)
+                errors.Insert(0, nameError);
+            if (errors.Count > 0)
+            {
+                Log("Validation failed:");
+                foreach (string err in errors)
+                    Log("  - " + err);
+                return;
+            }
+
+            bool confirmed = await Dialogs.ConfirmAsync(this,
+                "Apply built outfit",
+                $"Send this built outfit to slot {slot + 1}?\n\nName: {(name.Length == 0 ? "(unchanged)" : name)}");
+            if (!confirmed)
+                return;
+
+            SetBusy(true);
+            try
+            {
+                if (name.Length > 0)
+                    await Task.Run(() => session.Outfits!.WriteName(slot, name));
+                await Task.Run(() => session.Outfits!.WriteComponents(slot, c));
+
+                NotifyConsole($"Outfit {slot + 1} applied!");
+                await RefreshOutfitsAsync();
+                Log($"Outfit slot {slot + 1}: built outfit applied.");
+            }
+            catch (Exception ex)
+            {
+                Log("Apply error: " + ex.Message);
+            }
+            finally
+            {
+                SetBusy(false);
             }
         }
 
@@ -409,9 +598,19 @@ namespace AriseOutfitRtm.Gui
                 return;
             }
 
-            GTAOutfits.OutfitComponents preview = imported.Parts.Count > 0
-                ? OutfitImport.ApplyTo(imported, session.Outfits!.ReadComponents(slot))
-                : default;
+            SetBusy(true);
+            GTAOutfits.OutfitComponents preview;
+            try
+            {
+                preview = imported.Parts.Count > 0
+                    ? OutfitImport.ApplyTo(imported, await Task.Run(() => session.Outfits!.ReadComponents(slot)))
+                    : default;
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+
             if (imported.Parts.Count > 0)
             {
                 List<string> errors = OutfitValidator.Validate(preview);
@@ -430,21 +629,26 @@ namespace AriseOutfitRtm.Gui
             if (!confirmed)
                 return;
 
+            SetBusy(true);
             try
             {
                 if (imported.Name != null)
-                    session.Outfits!.WriteName(slot, imported.Name);
+                    await Task.Run(() => session.Outfits!.WriteName(slot, imported.Name));
                 if (imported.Parts.Count > 0)
-                    session.Outfits!.WriteComponents(slot, preview);
+                    await Task.Run(() => session.Outfits!.WriteComponents(slot, preview));
 
                 NotifyConsole($"Outfit {slot + 1} imported!");
-                RefreshOutfits();
-                LoadComponentsIntoGrid(session.Outfits!.ReadComponents(slot));
+                await RefreshOutfitsAsync();
+                LoadComponentsIntoGrid(await Task.Run(() => session.Outfits!.ReadComponents(slot)));
                 Log($"Outfit slot {slot + 1}: imported.");
             }
             catch (Exception ex)
             {
                 Log("Import error: " + ex.Message);
+            }
+            finally
+            {
+                SetBusy(false);
             }
         }
 
@@ -478,20 +682,29 @@ namespace AriseOutfitRtm.Gui
 
         private async void ExportFileButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
-            int slot = SelectedSlot();
-            if (!attached || slot < 0)
+            // Exports whatever is currently in the component grid + preview, same as
+            // what Save preset uses - works whether or not a console is connected,
+            // so an outfit can be built and checked here before it's ever applied.
+            GTAOutfits.OutfitComponents c;
+            try
             {
-                Log("Select an outfit slot first.");
+                c = ReadComponentsFromGrid();
+            }
+            catch (FormatException)
+            {
+                Log("Enter only integer values in the component fields.");
                 return;
             }
 
+            int slot = SelectedSlot();
+            string name = NameBox.Text ?? string.Empty;
             IStorageProvider storage = StorageProvider;
 
-            string name = NameBox.Text ?? string.Empty;
             IStorageFile? file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
             {
                 Title = "Export outfit",
-                SuggestedFileName = string.IsNullOrWhiteSpace(name) ? $"outfit_slot_{slot + 1}.txt" : $"{name}.txt",
+                SuggestedFileName = !string.IsNullOrWhiteSpace(name) ? $"{name}.txt"
+                    : slot >= 0 ? $"outfit_slot_{slot + 1}.txt" : "outfit.txt",
                 FileTypeChoices = new[] { new FilePickerFileType("Text files") { Patterns = new[] { "*.txt" } } },
             });
             if (file == null)
@@ -499,12 +712,11 @@ namespace AriseOutfitRtm.Gui
 
             try
             {
-                GTAOutfits.OutfitComponents c = ReadComponentsFromGrid();
                 string text = OutfitImport.FormatFull(name, c);
                 await using Stream stream = await file.OpenWriteAsync();
                 await using StreamWriter writer = new StreamWriter(stream, Encoding.UTF8);
                 await writer.WriteAsync(text);
-                Log($"Exported slot {slot + 1} to {file.Name}.");
+                Log($"Exported to {file.Name}.");
             }
             catch (Exception ex)
             {
@@ -516,7 +728,11 @@ namespace AriseOutfitRtm.Gui
 
         private void RefreshPresetList()
         {
-            PresetListBox.ItemsSource = presetStore.ListPresetNames();
+            string filter = PresetSearchBox.Text?.Trim() ?? string.Empty;
+            IEnumerable<string> names = presetStore.ListPresetNames();
+            if (filter.Length > 0)
+                names = names.Where(n => n.Contains(filter, StringComparison.OrdinalIgnoreCase));
+            PresetListBox.ItemsSource = names.ToList();
         }
 
         private string? SelectedPresetName() => PresetListBox.SelectedItem as string;

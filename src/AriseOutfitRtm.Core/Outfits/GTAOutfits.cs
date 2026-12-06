@@ -69,12 +69,6 @@ namespace AriseOutfitRtm.Core.Outfits
 
         private ulong Base => offsets.NamesBase;
 
-        private int ReadInt32(ulong address)
-        {
-            byte[]? data = connection.ReadMemory(currentPid, address, 4);
-            return data != null && data.Length == 4 ? BitConverter.ToInt32(data, 0) : 0;
-        }
-
         private void WriteInt32(ulong address, int value)
         {
             connection.WriteMemory(currentPid, address, BitConverter.GetBytes(value));
@@ -113,6 +107,20 @@ namespace AriseOutfitRtm.Core.Outfits
             connection.WriteMemory(currentPid, Base + (ulong)(slotIndex * slotSize), payload);
         }
 
+        // How many bytes of each per-slot array actually hold fields we read, from
+        // offset 0 up to the last field used + 4 bytes. Both stay comfortably
+        // inside their respective slot strides (0x68 / 0x50), so a single read
+        // never crosses into the next slot.
+        private const int ClothesFieldSpan = 0x58; // covers FieldMask(0x00)..FieldTop(0x50)
+        private const int PropsFieldSpan = 0x40;   // covers PropHat(0x00)..PropBracelets(0x38)
+
+        /// <summary>
+        /// Reads all 16 components in 4 network round trips (one per draw/tex array)
+        /// instead of 32 (one per field) - the exact same bytes at the exact same
+        /// addresses, just fetched together. Read-only, so there is no risk of
+        /// touching bytes this tool doesn't understand (unlike a batched write -
+        /// see WriteComponents).
+        /// </summary>
         public OutfitComponents ReadComponents(int slotIndex)
         {
             OutfitComponents c = new OutfitComponents();
@@ -121,25 +129,36 @@ namespace AriseOutfitRtm.Core.Outfits
 
             GetBases(slotIndex, out ulong drawBase, out ulong texBase, out ulong propsDrawBase, out ulong propsTexBase);
 
-            c.Mask = ReadInt32(drawBase + FieldMask); c.MaskTex = ReadInt32(texBase + FieldMask);
-            c.Hair = ReadInt32(drawBase + FieldHair); c.HairTex = ReadInt32(texBase + FieldHair);
-            c.Gloves = ReadInt32(drawBase + FieldGloves); c.GlovesTex = ReadInt32(texBase + FieldGloves);
-            c.Legs = ReadInt32(drawBase + FieldLegs); c.LegsTex = ReadInt32(texBase + FieldLegs);
-            c.Bag = ReadInt32(drawBase + FieldBag); c.BagTex = ReadInt32(texBase + FieldBag);
-            c.Shoes = ReadInt32(drawBase + FieldShoes); c.ShoesTex = ReadInt32(texBase + FieldShoes);
-            c.Misc = ReadInt32(drawBase + FieldMisc); c.MiscTex = ReadInt32(texBase + FieldMisc);
-            c.Undershirt = ReadInt32(drawBase + FieldUndershirt); c.UndershirtTex = ReadInt32(texBase + FieldUndershirt);
-            c.Armor = ReadInt32(drawBase + FieldArmor); c.ArmorTex = ReadInt32(texBase + FieldArmor);
-            c.Decals = ReadInt32(drawBase + FieldDecals); c.DecalsTex = ReadInt32(texBase + FieldDecals);
-            c.Top = ReadInt32(drawBase + FieldTop); c.TopTex = ReadInt32(texBase + FieldTop);
+            byte[] clothesDraw = connection.ReadMemory(currentPid, drawBase, ClothesFieldSpan) ?? new byte[ClothesFieldSpan];
+            byte[] clothesTex = connection.ReadMemory(currentPid, texBase, ClothesFieldSpan) ?? new byte[ClothesFieldSpan];
+            byte[] propsDraw = connection.ReadMemory(currentPid, propsDrawBase, PropsFieldSpan) ?? new byte[PropsFieldSpan];
+            byte[] propsTex = connection.ReadMemory(currentPid, propsTexBase, PropsFieldSpan) ?? new byte[PropsFieldSpan];
 
-            c.Hat = ReadInt32(propsDrawBase + PropHat); c.HatTex = ReadInt32(propsTexBase + PropHat);
-            c.Glasses = ReadInt32(propsDrawBase + PropGlasses); c.GlassesTex = ReadInt32(propsTexBase + PropGlasses);
-            c.Earring = ReadInt32(propsDrawBase + PropEarring); c.EarringTex = ReadInt32(propsTexBase + PropEarring);
-            c.Watches = ReadInt32(propsDrawBase + PropWatches); c.WatchesTex = ReadInt32(propsTexBase + PropWatches);
-            c.Bracelets = ReadInt32(propsDrawBase + PropBracelets); c.BraceletsTex = ReadInt32(propsTexBase + PropBracelets);
+            c.Mask = ReadField(clothesDraw, FieldMask); c.MaskTex = ReadField(clothesTex, FieldMask);
+            c.Hair = ReadField(clothesDraw, FieldHair); c.HairTex = ReadField(clothesTex, FieldHair);
+            c.Gloves = ReadField(clothesDraw, FieldGloves); c.GlovesTex = ReadField(clothesTex, FieldGloves);
+            c.Legs = ReadField(clothesDraw, FieldLegs); c.LegsTex = ReadField(clothesTex, FieldLegs);
+            c.Bag = ReadField(clothesDraw, FieldBag); c.BagTex = ReadField(clothesTex, FieldBag);
+            c.Shoes = ReadField(clothesDraw, FieldShoes); c.ShoesTex = ReadField(clothesTex, FieldShoes);
+            c.Misc = ReadField(clothesDraw, FieldMisc); c.MiscTex = ReadField(clothesTex, FieldMisc);
+            c.Undershirt = ReadField(clothesDraw, FieldUndershirt); c.UndershirtTex = ReadField(clothesTex, FieldUndershirt);
+            c.Armor = ReadField(clothesDraw, FieldArmor); c.ArmorTex = ReadField(clothesTex, FieldArmor);
+            c.Decals = ReadField(clothesDraw, FieldDecals); c.DecalsTex = ReadField(clothesTex, FieldDecals);
+            c.Top = ReadField(clothesDraw, FieldTop); c.TopTex = ReadField(clothesTex, FieldTop);
+
+            c.Hat = ReadField(propsDraw, PropHat); c.HatTex = ReadField(propsTex, PropHat);
+            c.Glasses = ReadField(propsDraw, PropGlasses); c.GlassesTex = ReadField(propsTex, PropGlasses);
+            c.Earring = ReadField(propsDraw, PropEarring); c.EarringTex = ReadField(propsTex, PropEarring);
+            c.Watches = ReadField(propsDraw, PropWatches); c.WatchesTex = ReadField(propsTex, PropWatches);
+            c.Bracelets = ReadField(propsDraw, PropBracelets); c.BraceletsTex = ReadField(propsTex, PropBracelets);
 
             return c;
+        }
+
+        private static int ReadField(byte[] buffer, ulong fieldOffset)
+        {
+            int offset = (int)fieldOffset;
+            return offset + 4 <= buffer.Length ? BitConverter.ToInt32(buffer, offset) : 0;
         }
 
         public void WriteComponents(int slotIndex, OutfitComponents c)

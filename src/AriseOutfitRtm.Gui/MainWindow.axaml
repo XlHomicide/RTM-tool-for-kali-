@@ -17,6 +17,7 @@
         <TextBlock Name="TitleIdLabel" Text="Title ID: —" VerticalAlignment="Center" Foreground="Gray" />
         <TextBlock Name="PatchLabel" Text="Patch: —" VerticalAlignment="Center" Foreground="Gray" />
         <TextBlock Name="StatusLabel" Text="Not connected" VerticalAlignment="Center" FontWeight="Bold" />
+        <ProgressBar Name="BusyIndicator" Width="90" Height="4" IsIndeterminate="True" IsVisible="False" VerticalAlignment="Center" />
       </StackPanel>
     </Border>
 
@@ -27,60 +28,84 @@
       </ScrollViewer>
     </Border>
 
-    <Grid ColumnDefinitions="300,*,320">
+    <Grid ColumnDefinitions="260,6,*,6,300" MinWidth="980">
 
       <!-- Left: outfit slots + name -->
-      <Border Grid.Column="0" BorderBrush="Gray" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,10,0">
+      <Border Grid.Column="0" BorderBrush="Gray" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,0">
         <DockPanel>
           <TextBlock DockPanel.Dock="Top" Text="Outfit slots" FontWeight="Bold" Margin="0,0,0,6" />
           <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,6">
-            <Button Name="RefreshButton" Content="Refresh" Click="RefreshButton_Click" IsEnabled="False" />
+            <Button Name="RefreshButton" Content="Refresh" Click="RefreshButton_Click" IsEnabled="False"
+                    ToolTip.Tip="Re-read the slot list from GTA V" />
+            <Button Name="NewOutfitButton" Content="New outfit" Click="NewOutfitButton_Click"
+                    ToolTip.Tip="Clear the name and all components to build a fresh outfit from scratch" />
           </StackPanel>
           <StackPanel DockPanel.Dock="Bottom" Spacing="4" Margin="0,8,0,0">
             <TextBlock Text="Name (max 31 bytes):" />
             <StackPanel Orientation="Horizontal" Spacing="6">
-              <TextBox Name="NameBox" Width="180" />
+              <TextBox Name="NameBox" Width="160" />
               <TextBlock Name="NameBytesLabel" Text="0/31" VerticalAlignment="Center" Foreground="Gray" />
             </StackPanel>
-            <Button Name="SaveNameButton" Content="Save name" Click="SaveNameButton_Click" IsEnabled="False" HorizontalAlignment="Left" />
+            <Button Name="SaveNameButton" Content="Save name" Click="SaveNameButton_Click" IsEnabled="False" HorizontalAlignment="Left"
+                    ToolTip.Tip="Write this name to the selected slot on the console" />
           </StackPanel>
           <ListBox Name="SlotListBox" SelectionChanged="SlotListBox_SelectionChanged" />
         </DockPanel>
       </Border>
 
+      <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
+
       <!-- Middle: components -->
-      <Border Grid.Column="1" BorderBrush="Gray" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,10,0">
+      <Border Grid.Column="2" BorderBrush="Gray" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,0">
         <DockPanel>
-          <TextBlock DockPanel.Dock="Top" Text="Components (draw / texture)" FontWeight="Bold" Margin="0,0,0,6" />
+          <TextBlock DockPanel.Dock="Top" Text="Build outfit (draw / texture)" FontWeight="Bold" Margin="0,0,0,6" />
           <Button DockPanel.Dock="Bottom" Name="SaveComponentsButton" Content="Save components to selected slot"
-                  Click="SaveComponentsButton_Click" IsEnabled="False" Margin="0,8,0,0" HorizontalAlignment="Left" />
+                  Click="SaveComponentsButton_Click" IsEnabled="False" Margin="0,8,0,0" HorizontalAlignment="Left"
+                  ToolTip.Tip="Write the components below to the selected slot on the console" />
+          <Border Name="PreviewBorder" DockPanel.Dock="Bottom" BorderBrush="Gray" BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,8,0,0">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Preview (what Export / Apply / Save preset will use)" FontWeight="Bold" />
+              <TextBox Name="PreviewText" IsReadOnly="True" FontFamily="monospace" FontSize="11"
+                       TextWrapping="NoWrap" AcceptsReturn="True" Height="140"
+                       Background="Transparent" BorderThickness="0" />
+              <TextBlock Name="PreviewStatusLabel" Text="Looks valid." Foreground="Gray" TextWrapping="Wrap" />
+              <Button Name="ApplyBuiltOutfitButton" Content="Apply built outfit to selected slot" Click="ApplyBuiltOutfitButton_Click"
+                      IsEnabled="False" HorizontalAlignment="Left"
+                      ToolTip.Tip="Build the outfit above first, then send name + all components to the console in one step" />
+            </StackPanel>
+          </Border>
           <ScrollViewer>
             <StackPanel Name="ComponentsPanel" Spacing="4" />
           </ScrollViewer>
         </DockPanel>
       </Border>
 
+      <GridSplitter Grid.Column="3" Background="Transparent" ResizeDirection="Columns" />
+
       <!-- Right: import / export / presets -->
-      <Border Grid.Column="2" BorderBrush="Gray" BorderThickness="1" CornerRadius="4" Padding="10">
+      <Border Grid.Column="4" BorderBrush="Gray" BorderThickness="1" CornerRadius="4" Padding="10">
         <DockPanel>
           <TextBlock DockPanel.Dock="Top" Text="Import / Export" FontWeight="Bold" Margin="0,0,0,6" />
           <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,10">
             <TextBox Name="ImportBox" Height="140" AcceptsReturn="True" TextWrapping="Wrap"
                      Watermark="name = My outfit&#10;top = 7/0&#10;undershirt = 15/0&#10;..." />
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <Button Name="ApplyImportButton" Content="Apply to selected slot" Click="ApplyImportButton_Click" IsEnabled="False" />
-              <Button Name="ImportFileButton" Content="Import .txt…" Click="ImportFileButton_Click" IsEnabled="False" />
-              <Button Name="ExportFileButton" Content="Export slot…" Click="ExportFileButton_Click" IsEnabled="False" />
-            </StackPanel>
+            <WrapPanel>
+              <Button Name="ApplyImportButton" Content="Apply to selected slot" Click="ApplyImportButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+              <Button Name="ImportFileButton" Content="Import .txt…" Click="ImportFileButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+              <Button Name="ExportFileButton" Content="Export…" Click="ExportFileButton_Click" IsEnabled="True" Margin="0,0,6,6"
+                      ToolTip.Tip="Save the current preview to a .txt file - works even while disconnected" />
+            </WrapPanel>
           </StackPanel>
 
           <TextBlock DockPanel.Dock="Top" Text="Saved presets (local, on this PC)" FontWeight="Bold" Margin="0,4,0,6" />
-          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
-            <Button Name="SavePresetButton" Content="Save as preset…" Click="SavePresetButton_Click" />
-            <Button Name="LoadPresetButton" Content="Load into slot" Click="LoadPresetButton_Click" IsEnabled="False" />
-            <Button Name="RenamePresetButton" Content="Rename…" Click="RenamePresetButton_Click" />
-            <Button Name="DeletePresetButton" Content="Delete" Click="DeletePresetButton_Click" />
-          </StackPanel>
+          <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+            <Button Name="SavePresetButton" Content="Save as preset…" Click="SavePresetButton_Click" Margin="0,0,6,6"
+                    ToolTip.Tip="Save the current preview as a reusable local preset" />
+            <Button Name="LoadPresetButton" Content="Load into slot" Click="LoadPresetButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+            <Button Name="RenamePresetButton" Content="Rename…" Click="RenamePresetButton_Click" Margin="0,0,6,6" />
+            <Button Name="DeletePresetButton" Content="Delete" Click="DeletePresetButton_Click" Margin="0,0,6,6" />
+          </WrapPanel>
+          <TextBox Name="PresetSearchBox" DockPanel.Dock="Top" Watermark="Search presets…" Margin="0,0,0,6" />
           <ListBox Name="PresetListBox" SelectionChanged="PresetListBox_SelectionChanged" />
         </DockPanel>
       </Border>
