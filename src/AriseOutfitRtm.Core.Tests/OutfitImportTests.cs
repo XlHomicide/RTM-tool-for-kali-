@@ -132,6 +132,34 @@ namespace AriseOutfitRtm.Core.Tests
         }
 
         [Fact]
+        public void JsonRoundTrip_PreservesAllComponentsAndMinusOneTexture()
+        {
+            GTAOutfits.OutfitComponents original = new GTAOutfits.OutfitComponents
+            {
+                Top = 7, TopTex = -1, Hat = 3, HatTex = 2, Legs = 10, LegsTex = 0,
+            };
+            string json = OutfitImport.ToJsonFull("JSON outfit", original);
+
+            bool ok = OutfitImport.TryParseJsonFull(json, out string? name, out GTAOutfits.OutfitComponents result, out string? error);
+
+            Assert.True(ok, error);
+            Assert.Equal("JSON outfit", name);
+            Assert.Equal(7, result.Top);
+            Assert.Equal(-1, result.TopTex);
+            Assert.Equal(3, result.Hat);
+            Assert.Equal(2, result.HatTex);
+            Assert.Equal(10, result.Legs);
+        }
+
+        [Fact]
+        public void TryParseJsonFull_RejectsInvalidJson()
+        {
+            bool ok = OutfitImport.TryParseJsonFull("not json at all", out _, out _, out string? error);
+            Assert.False(ok);
+            Assert.NotNull(error);
+        }
+
+        [Fact]
         public void ApplyTo_OnlyOverwritesParsedFields()
         {
             GTAOutfits.OutfitComponents original = new GTAOutfits.OutfitComponents { Top = 1, TopTex = 1, Legs = 2, LegsTex = 2 };

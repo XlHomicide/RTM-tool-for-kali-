@@ -2,7 +2,29 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="AriseOutfitRtm.Gui.App"
              RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <SolidColorBrush x:Key="EnkishCrimson" Color="#C8102E" />
+    <SolidColorBrush x:Key="EnkishCrimsonDim" Color="#7A1020" />
+  </Application.Resources>
   <Application.Styles>
     <FluentTheme />
+    <Style Selector="Border.panel">
+      <Setter Property="BorderBrush" Value="{DynamicResource EnkishCrimsonDim}" />
+    </Style>
+    <Style Selector="TextBlock.sectionHeader">
+      <Setter Property="Foreground" Value="{DynamicResource EnkishCrimson}" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="FontSize" Value="15" />
+    </Style>
+    <Style Selector="NumericUpDown">
+      <Setter Property="Height" Value="30" />
+    </Style>
+    <Style Selector="NumericUpDown /template/ RepeatButton">
+      <Setter Property="MinWidth" Value="16" />
+      <Setter Property="FontSize" Value="9" />
+    </Style>
+    <Style Selector="ToggleButton:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource EnkishCrimson}" />
+    </Style>
   </Application.Styles>
 </Application>

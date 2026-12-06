@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace AriseOutfitRtm.Core.Outfits
@@ -187,6 +188,88 @@ namespace AriseOutfitRtm.Core.Outfits
                 }
             }
             return c;
+        }
+
+        // A flat DTO (rather than reusing ImportedOutfit's Parts dictionary) so
+        // every one of the 16 components - including -1 values - round-trips
+        // through JSON explicitly, with no dictionary lookup that could silently
+        // omit a field.
+        private sealed class OutfitJsonDto
+        {
+            public string? Name { get; set; }
+            public int Top { get; set; } public int TopTex { get; set; }
+            public int Undershirt { get; set; } public int UndershirtTex { get; set; }
+            public int Legs { get; set; } public int LegsTex { get; set; }
+            public int Shoes { get; set; } public int ShoesTex { get; set; }
+            public int Misc { get; set; } public int MiscTex { get; set; }
+            public int Bag { get; set; } public int BagTex { get; set; }
+            public int Mask { get; set; } public int MaskTex { get; set; }
+            public int Gloves { get; set; } public int GlovesTex { get; set; }
+            public int Decals { get; set; } public int DecalsTex { get; set; }
+            public int Armor { get; set; } public int ArmorTex { get; set; }
+            public int Hair { get; set; } public int HairTex { get; set; }
+            public int Hat { get; set; } public int HatTex { get; set; }
+            public int Glasses { get; set; } public int GlassesTex { get; set; }
+            public int Earring { get; set; } public int EarringTex { get; set; }
+            public int Watches { get; set; } public int WatchesTex { get; set; }
+            public int Bracelets { get; set; } public int BraceletsTex { get; set; }
+        }
+
+        /// <summary>JSON equivalent of FormatFull - same 16 components + name, same -1 support.</summary>
+        public static string ToJsonFull(string? name, GTAOutfits.OutfitComponents c)
+        {
+            OutfitJsonDto dto = new OutfitJsonDto
+            {
+                Name = name,
+                Top = c.Top, TopTex = c.TopTex, Undershirt = c.Undershirt, UndershirtTex = c.UndershirtTex,
+                Legs = c.Legs, LegsTex = c.LegsTex, Shoes = c.Shoes, ShoesTex = c.ShoesTex,
+                Misc = c.Misc, MiscTex = c.MiscTex, Bag = c.Bag, BagTex = c.BagTex,
+                Mask = c.Mask, MaskTex = c.MaskTex, Gloves = c.Gloves, GlovesTex = c.GlovesTex,
+                Decals = c.Decals, DecalsTex = c.DecalsTex, Armor = c.Armor, ArmorTex = c.ArmorTex,
+                Hair = c.Hair, HairTex = c.HairTex, Hat = c.Hat, HatTex = c.HatTex,
+                Glasses = c.Glasses, GlassesTex = c.GlassesTex, Earring = c.Earring, EarringTex = c.EarringTex,
+                Watches = c.Watches, WatchesTex = c.WatchesTex, Bracelets = c.Bracelets, BraceletsTex = c.BraceletsTex,
+            };
+            return JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true });
+        }
+
+        /// <summary>JSON equivalent of TryParse+ApplyTo combined - parses a full 16-component outfit in one step.</summary>
+        public static bool TryParseJsonFull(string json, out string? name, out GTAOutfits.OutfitComponents components, out string? error)
+        {
+            name = null;
+            components = default;
+            error = null;
+
+            OutfitJsonDto? dto;
+            try
+            {
+                dto = JsonSerializer.Deserialize<OutfitJsonDto>(json);
+            }
+            catch (JsonException ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+
+            if (dto == null)
+            {
+                error = "Empty or invalid JSON.";
+                return false;
+            }
+
+            name = dto.Name;
+            components = new GTAOutfits.OutfitComponents
+            {
+                Top = dto.Top, TopTex = dto.TopTex, Undershirt = dto.Undershirt, UndershirtTex = dto.UndershirtTex,
+                Legs = dto.Legs, LegsTex = dto.LegsTex, Shoes = dto.Shoes, ShoesTex = dto.ShoesTex,
+                Misc = dto.Misc, MiscTex = dto.MiscTex, Bag = dto.Bag, BagTex = dto.BagTex,
+                Mask = dto.Mask, MaskTex = dto.MaskTex, Gloves = dto.Gloves, GlovesTex = dto.GlovesTex,
+                Decals = dto.Decals, DecalsTex = dto.DecalsTex, Armor = dto.Armor, ArmorTex = dto.ArmorTex,
+                Hair = dto.Hair, HairTex = dto.HairTex, Hat = dto.Hat, HatTex = dto.HatTex,
+                Glasses = dto.Glasses, GlassesTex = dto.GlassesTex, Earring = dto.Earring, EarringTex = dto.EarringTex,
+                Watches = dto.Watches, WatchesTex = dto.WatchesTex, Bracelets = dto.Bracelets, BraceletsTex = dto.BraceletsTex,
+            };
+            return true;
         }
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -33,9 +34,22 @@ namespace AriseOutfitRtm.Gui
 
         private readonly OutfitRtmSession session;
         private readonly OutfitPresetStore presetStore;
+        private readonly VehicleNoteStore vehicleNoteStore;
         private readonly string payloadPath;
 
         private bool attached;
+
+        // ---- undo/redo history -------------------------------------------------
+        // Every (name, components) state the build area has actually been in,
+        // most recent last. historyIndex is "where we are" in that list; Undo/Redo
+        // just move it and re-render. suppressHistory is true while code is
+        // programmatically filling the grid (slot load, undo/redo, import, new
+        // outfit) so those bulk updates don't themselves get recorded as edits.
+        private readonly List<(string Name, GTAOutfits.OutfitComponents Components)> history = new();
+        private int historyIndex = -1;
+        private bool suppressHistory = true;
+        private DateTime lastHistoryPushUtc;
+        private const int MaxHistoryEntries = 100;
 
         public MainWindow()
         {
@@ -51,9 +65,17 @@ namespace AriseOutfitRtm.Gui
                 "arise-outfit-rtm", "presets");
             presetStore = new OutfitPresetStore(presetsDirectory);
 
+            string vehicleNotesDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.Create),
+                "arise-outfit-rtm", "vehicle-notes");
+            vehicleNoteStore = new VehicleNoteStore(vehicleNotesDirectory);
+
             BuildComponentRows();
             RefreshPresetList();
-            UpdatePreview();
+            RefreshVehicleNoteList();
+            UpdatePreview(recordHistory: false);
+            ResetHistory(NameBox.Text ?? string.Empty, ReadComponentsFromGrid());
+            suppressHistory = false;
 
             string? lastIp = AppSettings.LoadLastIp();
             if (!string.IsNullOrWhiteSpace(lastIp))
@@ -198,13 +220,123 @@ namespace AriseOutfitRtm.Gui
             Log("Disconnected.");
         }
 
+        /// <summary>
+        /// Opens amethxst.dev's outfit builder in the user's own default browser,
+        /// as its own separate window - purely a convenience link for looking at
+        /// while building here. Nothing from that site is embedded, scraped, or
+        /// sent anything by this app.
+        /// </summary>
+        private void OpenVisualReferenceButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            const string url = "https://amethxst.dev/gta-outfit-builder";
+            try
+            {
+                Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+                Log("Opened the visual reference site in your browser.");
+            }
+            catch (Exception ex)
+            {
+                Log("Could not open browser: " + ex.Message);
+            }
+        }
+
         /// <summary>Clears the name and every component field so an outfit can be built from a blank slate, without touching the console or needing a slot selected.</summary>
         private void NewOutfitButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
-            NameBox.Text = string.Empty;
-            foreach (NumericUpDown box in drawBoxes.Values) box.Value = 0;
-            foreach (NumericUpDown box in texBoxes.Values) box.Value = 0;
+            suppressHistory = true;
+            try
+            {
+                NameBox.Text = string.Empty;
+                foreach (NumericUpDown box in drawBoxes.Values) box.Value = 0;
+                foreach (NumericUpDown box in texBoxes.Values) box.Value = 0;
+            }
+            finally
+            {
+                suppressHistory = false;
+            }
+            ResetHistory(string.Empty, new GTAOutfits.OutfitComponents());
+            UpdatePreview(recordHistory: false);
             Log("Started a new blank outfit.");
+        }
+
+        // ---- undo/redo -----------------------------------------------------------
+
+        private void PushHistory(GTAOutfits.OutfitComponents c, string name)
+        {
+            DateTime now = DateTime.UtcNow;
+            bool sameComponentsAsTop = historyIndex >= 0 && history[historyIndex].Components.Equals(c);
+
+            if (sameComponentsAsTop && history[historyIndex].Name == name)
+                return; // nothing actually changed
+
+            if (sameComponentsAsTop && (now - lastHistoryPushUtc) < TimeSpan.FromSeconds(1))
+            {
+                // Rapid consecutive name-only edits (typing) collapse into the
+                // current step instead of one undo step per keystroke.
+                history[historyIndex] = (name, c);
+            }
+            else
+            {
+                if (historyIndex < history.Count - 1)
+                    history.RemoveRange(historyIndex + 1, history.Count - historyIndex - 1);
+                history.Add((name, c));
+                historyIndex = history.Count - 1;
+                if (history.Count > MaxHistoryEntries)
+                {
+                    history.RemoveAt(0);
+                    historyIndex--;
+                }
+            }
+            lastHistoryPushUtc = now;
+            RefreshUndoRedoButtons();
+        }
+
+        private void ResetHistory(string name, GTAOutfits.OutfitComponents c)
+        {
+            history.Clear();
+            history.Add((name, c));
+            historyIndex = 0;
+            lastHistoryPushUtc = DateTime.UtcNow;
+            RefreshUndoRedoButtons();
+        }
+
+        private void RefreshUndoRedoButtons()
+        {
+            UndoButton.IsEnabled = historyIndex > 0;
+            RedoButton.IsEnabled = historyIndex < history.Count - 1;
+        }
+
+        private void UndoButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (historyIndex <= 0)
+                return;
+            historyIndex--;
+            ApplyHistorySnapshot();
+        }
+
+        private void RedoButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (historyIndex >= history.Count - 1)
+                return;
+            historyIndex++;
+            ApplyHistorySnapshot();
+        }
+
+        private void ApplyHistorySnapshot()
+        {
+            (string name, GTAOutfits.OutfitComponents components) = history[historyIndex];
+            suppressHistory = true;
+            try
+            {
+                NameBox.Text = name;
+                LoadComponentsIntoGrid(components);
+            }
+            finally
+            {
+                suppressHistory = false;
+            }
+            UpdatePreview(recordHistory: false);
+            RefreshUndoRedoButtons();
         }
 
         private void SetOutfitControlsEnabled(bool enabled)
@@ -215,6 +347,8 @@ namespace AriseOutfitRtm.Gui
             ApplyBuiltOutfitButton.IsEnabled = enabled;
             ApplyImportButton.IsEnabled = enabled;
             ImportFileButton.IsEnabled = enabled;
+            ImportJsonButton.IsEnabled = enabled;
+            PasteOutfitCodeButton.IsEnabled = enabled;
             LoadPresetButton.IsEnabled = enabled;
         }
 
@@ -226,35 +360,64 @@ namespace AriseOutfitRtm.Gui
             ComponentsPanel.Children.Add(BuildComponentSection("Props", PropParts));
         }
 
+        // Fixed column count (not a WrapPanel reflow): a reflow's column count
+        // tracks window width, so its row count - and thus required height - also
+        // varies with width. That produced two opposite bugs at a fixed window
+        // height: too few rows of total height at wide/maximized widths (leaving a
+        // large empty gap below the section), and too many rows at the minimum
+        // width (overflowing into unwanted scrolling). A constant column count
+        // keeps row count - and section height - the same at every window width;
+        // only each card's own width grows or shrinks with the window.
+        private const int ComponentColumns = 4;
+
         private Control BuildComponentSection(string title, (string Label, string Key)[] parts)
         {
-            StackPanel rows = new StackPanel { Spacing = 4 };
-            foreach ((string label, string key) in parts)
-                rows.Children.Add(BuildComponentRow(label, key));
+            Grid cards = new Grid { Margin = new Avalonia.Thickness(0, 0, 0, 10) };
+            for (int i = 0; i < ComponentColumns; i++)
+                cards.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
 
-            return new Expander
+            int rowCount = (int)Math.Ceiling(parts.Length / (double)ComponentColumns);
+            for (int r = 0; r < rowCount; r++)
+                cards.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+
+            for (int i = 0; i < parts.Length; i++)
             {
-                Header = title,
-                IsExpanded = true,
-                Content = rows,
-                Margin = new Avalonia.Thickness(0, 4, 0, 2),
-            };
+                Control card = BuildComponentCard(parts[i].Label, parts[i].Key);
+                Grid.SetColumn(card, i % ComponentColumns);
+                Grid.SetRow(card, i / ComponentColumns);
+                cards.Children.Add(card);
+            }
+
+            StackPanel section = new StackPanel { Spacing = 2 };
+            TextBlock header = new TextBlock { Text = title, Margin = new Avalonia.Thickness(0, 4, 0, 4) };
+            header.Classes.Add("sectionHeader");
+            section.Children.Add(header);
+            section.Children.Add(cards);
+            return section;
         }
 
         // Numeric steppers (not plain text boxes) so the valid draw/texture range
         // (OutfitValidator.MinDrawIndex..MaxDrawIndex, MinTexIndex..MaxTexIndex,
         // including -1 for "no item") is baked into the control itself - typing or
         // spinning past it clamps instead of producing an invalid preview.
-        private Control BuildComponentRow(string label, string key)
+        // Draw and tex stacked vertically (not side by side): a fixed column grid
+        // means each card's width shrinks at narrower window widths, and two
+        // numeric boxes side by side need roughly double the width one does - at
+        // the narrowest supported width there wasn't room for both plus the clear
+        // button, so they overflowed into the next card. One box per row needs
+        // only about as much width as the card already has to give, at any size.
+        private Control BuildComponentCard(string label, string key)
         {
             NumericUpDown draw = new NumericUpDown
             {
-                Width = 110, FormatString = "0", Increment = 1, Value = 0,
+                MinWidth = 90, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+                FontSize = 14, FormatString = "0", Increment = 1, Value = 0,
                 Minimum = OutfitValidator.MinDrawIndex, Maximum = OutfitValidator.MaxDrawIndex,
             };
             NumericUpDown tex = new NumericUpDown
             {
-                Width = 100, FormatString = "0", Increment = 1, Value = 0,
+                MinWidth = 90, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+                FontSize = 14, FormatString = "0", Increment = 1, Value = 0,
                 Minimum = OutfitValidator.MinTexIndex, Maximum = OutfitValidator.MaxTexIndex,
             };
             draw.ValueChanged += (_, _) => UpdatePreview();
@@ -262,16 +425,30 @@ namespace AriseOutfitRtm.Gui
             drawBoxes[key] = draw;
             texBoxes[key] = tex;
 
-            Button clear = new Button { Content = "✕", Padding = new Avalonia.Thickness(8, 0) };
+            Button clear = new Button { Content = "✕", Padding = new Avalonia.Thickness(5, 1), FontSize = 10, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
             ToolTip.SetTip(clear, $"Reset {label} to \"no item\" (-1/0)");
             clear.Click += (_, _) => { draw.Value = -1; tex.Value = 0; };
 
-            StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            row.Children.Add(new TextBlock { Text = label, Width = 90, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
-            row.Children.Add(draw);
-            row.Children.Add(tex);
-            row.Children.Add(clear);
-            return row;
+            TextBlock labelText = new TextBlock { Text = label, FontSize = 12, Foreground = Brushes.Gray, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+            Grid header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            Grid.SetColumn(labelText, 0);
+            Grid.SetColumn(clear, 1);
+            header.Children.Add(labelText);
+            header.Children.Add(clear);
+
+            StackPanel content = new StackPanel { Spacing = 3 };
+            content.Children.Add(header);
+            content.Children.Add(draw);
+            content.Children.Add(tex);
+
+            return new Border
+            {
+                BorderBrush = Brushes.Gray, BorderThickness = new Avalonia.Thickness(1), CornerRadius = new Avalonia.CornerRadius(4),
+                Padding = new Avalonia.Thickness(6, 5), Margin = new Avalonia.Thickness(0, 0, 6, 6),
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+                ClipToBounds = true,
+                Child = content,
+            };
         }
 
         private void Fill(string key, int draw, int tex)
@@ -286,12 +463,21 @@ namespace AriseOutfitRtm.Gui
 
         private void LoadComponentsIntoGrid(GTAOutfits.OutfitComponents c)
         {
-            Fill("Mask", c.Mask, c.MaskTex); Fill("Hair", c.Hair, c.HairTex); Fill("Gloves", c.Gloves, c.GlovesTex);
-            Fill("Legs", c.Legs, c.LegsTex); Fill("Bag", c.Bag, c.BagTex); Fill("Shoes", c.Shoes, c.ShoesTex);
-            Fill("Misc", c.Misc, c.MiscTex); Fill("Undershirt", c.Undershirt, c.UndershirtTex); Fill("Armor", c.Armor, c.ArmorTex);
-            Fill("Decals", c.Decals, c.DecalsTex); Fill("Top", c.Top, c.TopTex);
-            Fill("Hat", c.Hat, c.HatTex); Fill("Glasses", c.Glasses, c.GlassesTex); Fill("Earring", c.Earring, c.EarringTex);
-            Fill("Watches", c.Watches, c.WatchesTex); Fill("Bracelets", c.Bracelets, c.BraceletsTex);
+            bool previousSuppress = suppressHistory;
+            suppressHistory = true;
+            try
+            {
+                Fill("Mask", c.Mask, c.MaskTex); Fill("Hair", c.Hair, c.HairTex); Fill("Gloves", c.Gloves, c.GlovesTex);
+                Fill("Legs", c.Legs, c.LegsTex); Fill("Bag", c.Bag, c.BagTex); Fill("Shoes", c.Shoes, c.ShoesTex);
+                Fill("Misc", c.Misc, c.MiscTex); Fill("Undershirt", c.Undershirt, c.UndershirtTex); Fill("Armor", c.Armor, c.ArmorTex);
+                Fill("Decals", c.Decals, c.DecalsTex); Fill("Top", c.Top, c.TopTex);
+                Fill("Hat", c.Hat, c.HatTex); Fill("Glasses", c.Glasses, c.GlassesTex); Fill("Earring", c.Earring, c.EarringTex);
+                Fill("Watches", c.Watches, c.WatchesTex); Fill("Bracelets", c.Bracelets, c.BraceletsTex);
+            }
+            finally
+            {
+                suppressHistory = previousSuppress;
+            }
         }
 
         private GTAOutfits.OutfitComponents ReadComponentsFromGrid()
@@ -316,7 +502,7 @@ namespace AriseOutfitRtm.Gui
         /// component grid + name field, so an outfit can be built up and checked
         /// entirely offline before Export, Save preset, or (once connected) Apply.
         /// </summary>
-        private void UpdatePreview()
+        private void UpdatePreview(bool recordHistory = true)
         {
             if (PreviewText == null || PreviewStatusLabel == null)
                 return;
@@ -340,6 +526,9 @@ namespace AriseOutfitRtm.Gui
                 PreviewStatusLabel.Foreground = Brushes.Gray;
                 PreviewBorder.BorderBrush = Brushes.Gray;
             }
+
+            if (recordHistory && !suppressHistory)
+                PushHistory(c, NameBox.Text ?? string.Empty);
         }
 
         // ---- slots ----------------------------------------------------------------
@@ -395,8 +584,21 @@ namespace AriseOutfitRtm.Gui
             {
                 List<string> names = await Task.Run(() => session.Outfits!.ReadNames());
                 GTAOutfits.OutfitComponents components = await Task.Run(() => session.Outfits!.ReadComponents(slot));
-                NameBox.Text = slot < names.Count ? names[slot] : string.Empty;
-                LoadComponentsIntoGrid(components);
+                string loadedName = slot < names.Count ? names[slot] : string.Empty;
+
+                bool previousSuppress = suppressHistory;
+                suppressHistory = true;
+                try
+                {
+                    NameBox.Text = loadedName;
+                    LoadComponentsIntoGrid(components);
+                }
+                finally
+                {
+                    suppressHistory = previousSuppress;
+                }
+                ResetHistory(loadedName, components);
+                UpdatePreview(recordHistory: false);
             }
             catch (Exception ex)
             {
@@ -623,7 +825,10 @@ namespace AriseOutfitRtm.Gui
 
                 NotifyConsole($"Outfit {slot + 1} imported!");
                 await RefreshOutfitsAsync();
-                LoadComponentsIntoGrid(await Task.Run(() => session.Outfits!.ReadComponents(slot)));
+                GTAOutfits.OutfitComponents reloaded = await Task.Run(() => session.Outfits!.ReadComponents(slot));
+                LoadComponentsIntoGrid(reloaded);
+                ResetHistory(NameBox.Text ?? string.Empty, reloaded);
+                UpdatePreview(recordHistory: false);
                 Log($"Outfit slot {slot + 1}: imported.");
             }
             catch (Exception ex)
@@ -699,22 +904,320 @@ namespace AriseOutfitRtm.Gui
             }
         }
 
+        private async void ExportJsonButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            GTAOutfits.OutfitComponents c = ReadComponentsFromGrid();
+            int slot = SelectedSlot();
+            string name = NameBox.Text ?? string.Empty;
+
+            IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Export outfit as JSON",
+                SuggestedFileName = !string.IsNullOrWhiteSpace(name) ? $"{name}.json"
+                    : slot >= 0 ? $"outfit_slot_{slot + 1}.json" : "outfit.json",
+                FileTypeChoices = new[] { new FilePickerFileType("JSON files") { Patterns = new[] { "*.json" } } },
+            });
+            if (file == null)
+                return;
+
+            try
+            {
+                string json = OutfitImport.ToJsonFull(name, c);
+                await using Stream stream = await file.OpenWriteAsync();
+                await using StreamWriter writer = new StreamWriter(stream, Encoding.UTF8);
+                await writer.WriteAsync(json);
+                Log($"Exported JSON to {file.Name}.");
+            }
+            catch (Exception ex)
+            {
+                Log("Export JSON error: " + ex.Message);
+            }
+        }
+
+        private async void ImportJsonButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            int slot = SelectedSlot();
+            if (!attached || slot < 0)
+            {
+                Log("Select an outfit slot first.");
+                return;
+            }
+
+            IReadOnlyList<IStorageFile> files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Import outfit JSON",
+                AllowMultiple = false,
+                FileTypeFilter = new[] { new FilePickerFileType("JSON files") { Patterns = new[] { "*.json" } } },
+            });
+            if (files.Count == 0)
+                return;
+
+            try
+            {
+                await using Stream stream = await files[0].OpenReadAsync();
+                using StreamReader reader = new StreamReader(stream, Encoding.UTF8);
+                string json = await reader.ReadToEndAsync();
+                await ApplyParsedJsonAsync(slot, json);
+            }
+            catch (Exception ex)
+            {
+                Log("Import JSON error: " + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Copies a compact, self-contained text code of the current build (name +
+        /// all 16 components) to the clipboard - just the same text FormatFull
+        /// already produces, base64-wrapped so it pastes as one line instead of a
+        /// multi-line block. Paste code below decodes and applies it the same way
+        /// a normal text import would.
+        /// </summary>
+        private async void CopyOutfitCodeButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            GTAOutfits.OutfitComponents c = ReadComponentsFromGrid();
+            string text = OutfitImport.FormatFull(NameBox.Text, c);
+            string code = Convert.ToBase64String(Encoding.UTF8.GetBytes(text));
+
+            Avalonia.Input.Platform.IClipboard? clipboard = Clipboard;
+            if (clipboard == null)
+            {
+                Log("Clipboard is not available.");
+                return;
+            }
+            await clipboard.SetTextAsync(code);
+            Log("Outfit code copied to clipboard.");
+        }
+
+        private async void PasteOutfitCodeButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            int slot = SelectedSlot();
+            if (!attached || slot < 0)
+            {
+                Log("Select an outfit slot first.");
+                return;
+            }
+
+            Avalonia.Input.Platform.IClipboard? clipboard = Clipboard;
+            string? code = clipboard == null ? null : await clipboard.GetTextAsync();
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                Log("Clipboard is empty.");
+                return;
+            }
+
+            string text;
+            try
+            {
+                text = Encoding.UTF8.GetString(Convert.FromBase64String(code.Trim()));
+            }
+            catch (FormatException)
+            {
+                Log("Clipboard does not contain a valid outfit code.");
+                return;
+            }
+
+            ImportBox.Text = text;
+            await ApplyImportedTextAsync(text);
+        }
+
+        /// <summary>The JSON equivalent of ApplyImportedTextAsync's confirm/validate/write/reload flow, used by Import JSON.</summary>
+        private async Task ApplyParsedJsonAsync(int slot, string json)
+        {
+            if (!OutfitImport.TryParseJsonFull(json, out string? parsedName, out GTAOutfits.OutfitComponents c, out string? parseError))
+            {
+                Log("Import JSON error: " + parseError);
+                return;
+            }
+
+            string? nameToApply = KeepNameOnImportCheckBox.IsChecked == true ? null : parsedName;
+            if (nameToApply != null && !OutfitValidator.IsNameValid(nameToApply, out string? nameError))
+            {
+                Log("Import JSON error: " + nameError);
+                return;
+            }
+
+            List<string> errors = OutfitValidator.Validate(c);
+            if (errors.Count > 0)
+            {
+                Log("Import JSON validation failed:");
+                foreach (string err in errors)
+                    Log("  - " + err);
+                return;
+            }
+
+            bool confirmed = await Dialogs.ConfirmAsync(this,
+                "Confirm JSON import",
+                $"Overwrite slot {slot + 1} with the imported outfit?\n\nName: {nameToApply ?? "(unchanged)"}");
+            if (!confirmed)
+                return;
+
+            SetBusy(true);
+            try
+            {
+                if (nameToApply != null)
+                    await Task.Run(() => session.Outfits!.WriteName(slot, nameToApply));
+                await Task.Run(() => session.Outfits!.WriteComponents(slot, c));
+
+                NotifyConsole($"Outfit {slot + 1} imported!");
+                await RefreshOutfitsAsync();
+                GTAOutfits.OutfitComponents reloaded = await Task.Run(() => session.Outfits!.ReadComponents(slot));
+                LoadComponentsIntoGrid(reloaded);
+                ResetHistory(NameBox.Text ?? string.Empty, reloaded);
+                UpdatePreview(recordHistory: false);
+                Log($"Outfit slot {slot + 1}: imported from JSON.");
+            }
+            catch (Exception ex)
+            {
+                Log("Import error: " + ex.Message);
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        }
+
         // ---- local presets -----------------------------------------------------------
+
+        /// <summary>A preset row's display identity: the ★ prefix is cosmetic only, SelectedPresetName() always strips back to the real file name.</summary>
+        private sealed record PresetListItem(string Name, bool Favorite)
+        {
+            public override string ToString() => (Favorite ? "★ " : "") + Name;
+        }
 
         private void RefreshPresetList()
         {
+            // SortModeComboBox's XAML SelectedIndex="0" fires SelectionChanged
+            // synchronously while InitializeComponent() is still populating the
+            // window, before presetStore exists - guard against running early.
+            if (presetStore == null)
+                return;
+
             string filter = PresetSearchBox.Text?.Trim() ?? string.Empty;
+            HashSet<string> favorites = presetStore.ListFavorites();
             IEnumerable<string> names = presetStore.ListPresetNames();
             if (filter.Length > 0)
                 names = names.Where(n => n.Contains(filter, StringComparison.OrdinalIgnoreCase));
-            PresetListBox.ItemsSource = names.ToList();
+
+            bool sortByDate = SortModeComboBox.SelectedIndex == 1;
+            List<PresetListItem> items = names.Select(n => new PresetListItem(n, favorites.Contains(n))).ToList();
+            items = sortByDate
+                ? items.OrderByDescending(i => presetStore.GetLastModifiedUtc(i.Name)).ToList()
+                : items.OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            // Stable sort: favorites float to the top without disturbing the
+            // name/date order already applied within each group.
+            items = items.OrderByDescending(i => i.Favorite).ToList();
+
+            string? previouslySelected = SelectedPresetName();
+            PresetListBox.ItemsSource = items;
+            if (previouslySelected != null)
+            {
+                PresetListItem? match = items.FirstOrDefault(i => i.Name == previouslySelected);
+                if (match != null)
+                    PresetListBox.SelectedItem = match;
+            }
+
+            CompareWithComboBox.ItemsSource = presetStore.ListPresetNames();
         }
 
-        private string? SelectedPresetName() => PresetListBox.SelectedItem as string;
+        private string? SelectedPresetName() => (PresetListBox.SelectedItem as PresetListItem)?.Name;
 
         private void PresetListBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
         {
-            LoadPresetButton.IsEnabled = attached && SelectedPresetName() != null;
+            string? name = SelectedPresetName();
+            bool hasSelection = name != null;
+            LoadPresetButton.IsEnabled = attached && hasSelection;
+            DuplicatePresetButton.IsEnabled = hasSelection;
+            ToggleFavoritePresetButton.IsEnabled = hasSelection;
+            ComparePresetsButton.IsEnabled = hasSelection;
+            ToggleFavoritePresetButton.Content = hasSelection && presetStore.IsFavorite(name!) ? "★ Unfavorite" : "☆ Favorite";
+        }
+
+        private void SortModeComboBox_SelectionChanged(object? sender, SelectionChangedEventArgs e) => RefreshPresetList();
+
+        private void DuplicatePresetButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            string? name = SelectedPresetName();
+            if (name == null)
+                return;
+
+            try
+            {
+                string copyName = presetStore.Duplicate(name);
+                RefreshPresetList();
+                Log($"Preset '{name}' duplicated as '{copyName}'.");
+            }
+            catch (Exception ex)
+            {
+                Log("Duplicate preset error: " + ex.Message);
+            }
+        }
+
+        private void ToggleFavoritePresetButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            string? name = SelectedPresetName();
+            if (name == null)
+                return;
+
+            bool wasFavorite = presetStore.IsFavorite(name);
+            presetStore.SetFavorite(name, !wasFavorite);
+            RefreshPresetList();
+            Log($"Preset '{name}' {(wasFavorite ? "removed from" : "marked as")} favorite.");
+        }
+
+        private static readonly string[] ComparableComponentKeys =
+        {
+            "top", "undershirt", "legs", "feet", "accessories", "bags", "mask",
+            "gloves", "decals", "armor", "hair", "hats", "glasses", "ears", "watches", "bracelets",
+        };
+
+        /// <summary>Diffs two saved presets component-by-component and prints the result to the log - no 3D/visual comparison, just the same data every Export/Preview already shows.</summary>
+        private void ComparePresetsButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            string? nameA = SelectedPresetName();
+            string? nameB = CompareWithComboBox.SelectedItem as string;
+            if (nameA == null || nameB == null)
+            {
+                Log("Select a preset in the list, and pick one in 'Compare with' too.");
+                return;
+            }
+            if (nameA == nameB)
+            {
+                Log("Pick two different presets to compare.");
+                return;
+            }
+
+            try
+            {
+                OutfitImport.TryParse(presetStore.Load(nameA), out OutfitImport.ImportedOutfit a, out _);
+                OutfitImport.TryParse(presetStore.Load(nameB), out OutfitImport.ImportedOutfit b, out _);
+
+                Log($"Comparing '{nameA}' vs '{nameB}':");
+                bool anyDiff = false;
+                if (a.Name != b.Name)
+                {
+                    Log($"  name: '{a.Name}' -> '{b.Name}'");
+                    anyDiff = true;
+                }
+
+                foreach (string key in ComparableComponentKeys)
+                {
+                    bool hasA = a.Parts.TryGetValue(key, out OutfitImport.DrawTex partA);
+                    bool hasB = b.Parts.TryGetValue(key, out OutfitImport.DrawTex partB);
+                    string textA = hasA ? $"{partA.Draw}/{partA.Tex}" : "(missing)";
+                    string textB = hasB ? $"{partB.Draw}/{partB.Tex}" : "(missing)";
+                    if (textA != textB)
+                    {
+                        Log($"  {key}: {textA} -> {textB}");
+                        anyDiff = true;
+                    }
+                }
+                if (!anyDiff)
+                    Log("  No differences.");
+            }
+            catch (Exception ex)
+            {
+                Log("Compare error: " + ex.Message);
+            }
         }
 
         private async void SavePresetButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
@@ -796,6 +1299,114 @@ namespace AriseOutfitRtm.Gui
         private void NotifyConsole(string message)
         {
             try { session.Connection.Notify(message); } catch { /* best-effort, matches original tool */ }
+        }
+
+        // ---- studio navigation --------------------------------------------------
+
+        private void OutfitStudioNavButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            OutfitStudioNavButton.IsChecked = true;
+            VehicleStudioNavButton.IsChecked = false;
+            OutfitStudioPage.IsVisible = true;
+            VehicleStudioPage.IsVisible = false;
+        }
+
+        private void VehicleStudioNavButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            VehicleStudioNavButton.IsChecked = true;
+            OutfitStudioNavButton.IsChecked = false;
+            VehicleStudioPage.IsVisible = true;
+            OutfitStudioPage.IsVisible = false;
+        }
+
+        // ---- Vehicle Studio (local notes only - see VehicleNoteStore) ----------
+
+        private string? SelectedVehicleNoteName() => VehicleNoteListBox.SelectedItem as string;
+
+        private void RefreshVehicleNoteList()
+        {
+            string? selected = SelectedVehicleNoteName();
+            VehicleNoteListBox.ItemsSource = vehicleNoteStore.ListNoteNames();
+            if (selected != null)
+                VehicleNoteListBox.SelectedItem = selected;
+        }
+
+        private void LoadVehicleNoteIntoFields(VehicleNote note)
+        {
+            VehicleNameBox.Text = note.Name;
+            VehicleModelBox.Text = note.Model;
+            VehiclePrimaryColorBox.Text = note.PrimaryColor;
+            VehicleSecondaryColorBox.Text = note.SecondaryColor;
+            VehicleNotesBox.Text = note.Notes;
+        }
+
+        private void VehicleNoteListBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            string? name = SelectedVehicleNoteName();
+            bool hasSelection = name != null;
+            SaveVehicleNoteButton.IsEnabled = hasSelection;
+            DuplicateVehicleNoteButton.IsEnabled = hasSelection;
+            DeleteVehicleNoteButton.IsEnabled = hasSelection;
+
+            if (name != null)
+                LoadVehicleNoteIntoFields(vehicleNoteStore.Load(name));
+        }
+
+        private void NewVehicleNoteButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            VehicleNoteListBox.SelectedItem = null;
+            LoadVehicleNoteIntoFields(new VehicleNote());
+            VehicleNameBox.Focus();
+        }
+
+        private void SaveVehicleNoteButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(VehicleNameBox.Text))
+            {
+                Log("Vehicle note needs a name before it can be saved.");
+                return;
+            }
+
+            VehicleNote note = new VehicleNote
+            {
+                Name = VehicleNameBox.Text.Trim(),
+                Model = VehicleModelBox.Text ?? string.Empty,
+                PrimaryColor = VehiclePrimaryColorBox.Text ?? string.Empty,
+                SecondaryColor = VehicleSecondaryColorBox.Text ?? string.Empty,
+                Notes = VehicleNotesBox.Text ?? string.Empty,
+            };
+            vehicleNoteStore.Save(note);
+            RefreshVehicleNoteList();
+            VehicleNoteListBox.SelectedItem = note.Name;
+            Log($"Vehicle note '{note.Name}' saved (local only).");
+        }
+
+        private void DuplicateVehicleNoteButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            string? name = SelectedVehicleNoteName();
+            if (name == null)
+                return;
+
+            string copyName = vehicleNoteStore.Duplicate(name);
+            RefreshVehicleNoteList();
+            VehicleNoteListBox.SelectedItem = copyName;
+            Log($"Vehicle note duplicated as '{copyName}'.");
+        }
+
+        private async void DeleteVehicleNoteButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            string? name = SelectedVehicleNoteName();
+            if (name == null)
+                return;
+
+            bool confirmed = await Dialogs.ConfirmAsync(this, "Delete vehicle note", $"Delete vehicle note '{name}'?");
+            if (!confirmed)
+                return;
+
+            vehicleNoteStore.Delete(name);
+            RefreshVehicleNoteList();
+            LoadVehicleNoteIntoFields(new VehicleNote());
+            Log($"Vehicle note '{name}' deleted.");
         }
     }
 }

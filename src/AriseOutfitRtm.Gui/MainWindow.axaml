@@ -1,45 +1,102 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="AriseOutfitRtm.Gui.MainWindow"
-        Title="Arise Outfit RTM — Linux (outfit-only)"
-        Width="1180" Height="780" MinWidth="1000" MinHeight="680">
+        Title="ENKISH GTA RTM — Kali Linux Edition"
+        Width="1600" Height="980" MinWidth="1340" MinHeight="860"
+        WindowStartupLocation="CenterScreen"
+        Background="#0A0A0C">
   <DockPanel Margin="10">
 
-    <!-- Connection bar -->
-    <Border DockPanel.Dock="Top" BorderBrush="Gray" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,10">
-      <StackPanel Orientation="Horizontal" Spacing="10">
-        <TextBlock Text="PS4 IP:" VerticalAlignment="Center" />
-        <TextBox Name="IpTextBox" Width="140" Watermark="192.168.1.x" />
-        <Button Name="ConnectPs4Button" Content="1. Connect PS4" Click="ConnectPs4Button_Click" />
-        <Button Name="ConnectGameButton" Content="2. Connect GTA V" Click="ConnectGameButton_Click" IsEnabled="False" />
-        <Button Name="DisconnectButton" Content="Disconnect" Click="DisconnectButton_Click" IsEnabled="False" />
-        <TextBlock Name="FirmwareLabel" Text="FW: —" VerticalAlignment="Center" Foreground="Gray" />
-        <TextBlock Name="TitleIdLabel" Text="Title ID: —" VerticalAlignment="Center" Foreground="Gray" />
-        <TextBlock Name="PatchLabel" Text="Patch: —" VerticalAlignment="Center" Foreground="Gray" />
-        <TextBlock Name="StatusLabel" Text="Not connected" VerticalAlignment="Center" FontWeight="Bold" />
-        <ProgressBar Name="BusyIndicator" Width="90" Height="4" IsIndeterminate="True" IsVisible="False" VerticalAlignment="Center" />
-      </StackPanel>
+    <!-- Brand header: original Oni-mask glyph + wordmark + tagline (left),
+         real PS4/GTA V connection controls (right) - these are the same
+         controls as before, just restyled and relocated, nothing fabricated. -->
+    <Border DockPanel.Dock="Top" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="14,8" Margin="0,0,0,10">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10">
+          <Viewbox Width="40" Height="40">
+            <Canvas Width="100" Height="100">
+              <Polygon Points="50,8 82,33 74,86 50,96 26,86 18,33" Fill="#1A0507" Stroke="{DynamicResource EnkishCrimson}" StrokeThickness="3" />
+              <Path Data="M 24,28 C 8,18 3,3 14,0 C 17,14 21,21 29,27 Z" Fill="{DynamicResource EnkishCrimson}" />
+              <Path Data="M 76,28 C 92,18 97,3 86,0 C 83,14 79,21 71,27 Z" Fill="{DynamicResource EnkishCrimson}" />
+              <Path Data="M 30,40 L 45,36" Stroke="{DynamicResource EnkishCrimson}" StrokeThickness="4" StrokeLineCap="Round" />
+              <Path Data="M 70,40 L 55,36" Stroke="{DynamicResource EnkishCrimson}" StrokeThickness="4" StrokeLineCap="Round" />
+              <Ellipse Canvas.Left="33" Canvas.Top="44" Width="9" Height="13" Fill="{DynamicResource EnkishCrimson}" />
+              <Ellipse Canvas.Left="58" Canvas.Top="44" Width="9" Height="13" Fill="{DynamicResource EnkishCrimson}" />
+              <Polygon Points="41,68 45,82 50,68" Fill="{DynamicResource EnkishCrimson}" />
+              <Polygon Points="50,68 55,82 59,68" Fill="{DynamicResource EnkishCrimson}" />
+            </Canvas>
+          </Viewbox>
+          <StackPanel VerticalAlignment="Center" Spacing="0">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="ENKISH" FontSize="20" FontWeight="Bold" Foreground="White" />
+              <TextBlock Text="GTA RTM" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource EnkishCrimson}" />
+            </StackPanel>
+            <TextBlock Text="KALI LINUX EDITION" FontSize="9" FontWeight="Bold" Foreground="Gray" />
+          </StackPanel>
+        </StackPanel>
+
+        <TextBlock Grid.Column="1" Text="CONTROL. CUSTOMISE. COMMAND." FontSize="11" FontStyle="Italic"
+                   Foreground="{DynamicResource EnkishCrimson}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="8,0" />
+
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <TextBlock Text="PS4 IP:" VerticalAlignment="Center" />
+          <TextBox Name="IpTextBox" Width="130" Watermark="192.168.1.x" />
+          <Button Name="ConnectPs4Button" Content="1. Connect PS4" Click="ConnectPs4Button_Click" />
+          <Button Name="ConnectGameButton" Content="2. Connect GTA V" Click="ConnectGameButton_Click" IsEnabled="False" />
+          <Button Name="DisconnectButton" Content="Disconnect" Click="DisconnectButton_Click" IsEnabled="False" />
+          <TextBlock Name="FirmwareLabel" Text="FW: —" VerticalAlignment="Center" Foreground="Gray" />
+          <TextBlock Name="TitleIdLabel" Text="Title ID: —" VerticalAlignment="Center" Foreground="Gray" />
+          <TextBlock Name="PatchLabel" Text="Patch: —" VerticalAlignment="Center" Foreground="Gray" />
+          <TextBlock Name="StatusLabel" Text="Not connected" VerticalAlignment="Center" FontWeight="Bold" />
+          <ProgressBar Name="BusyIndicator" Width="80" Height="4" IsIndeterminate="True" IsVisible="False" VerticalAlignment="Center" />
+        </StackPanel>
+      </Grid>
     </Border>
 
     <!-- Log -->
-    <Border DockPanel.Dock="Bottom" BorderBrush="Gray" BorderThickness="1" CornerRadius="4" Padding="6" Margin="0,10,0,0" Height="120">
+    <Border DockPanel.Dock="Bottom" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="6" Margin="0,10,0,0" Height="120">
       <ScrollViewer Name="LogScroll">
         <TextBlock Name="LogText" TextWrapping="Wrap" FontFamily="monospace" FontSize="11" />
       </ScrollViewer>
     </Border>
 
-    <Grid ColumnDefinitions="260,6,*,6,300" MinWidth="980">
+    <!-- Nav rail: on-demand switch between Outfit Studio and Vehicle Studio,
+         not a fixed sidebar full of unrelated menus - just these two real
+         workspaces, per the agreed shell+outfit+vehicle scope. -->
+    <Grid ColumnDefinitions="128,10,*">
+      <Border Grid.Column="0" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="8">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Bottom" Spacing="2" HorizontalAlignment="Center" Margin="0,8,0,0">
+            <TextBlock Text="KALI LINUX" FontSize="9" FontWeight="Bold" Foreground="Gray" HorizontalAlignment="Center" />
+            <TextBlock Text="ENKISH GTA RTM" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource EnkishCrimson}"
+                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Width="80" />
+          </StackPanel>
+          <StackPanel Spacing="6">
+            <ToggleButton Name="OutfitStudioNavButton" Content="Outfit Studio" IsChecked="True" HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Center" FontSize="12" Padding="4,8" Click="OutfitStudioNavButton_Click" />
+            <ToggleButton Name="VehicleStudioNavButton" Content="Vehicle Studio" HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Center" FontSize="12" Padding="4,8" Click="VehicleStudioNavButton_Click" />
+          </StackPanel>
+        </DockPanel>
+      </Border>
+
+      <Grid Grid.Column="2" Name="OutfitStudioPage" ColumnDefinitions="260,6,*,6,300" MinWidth="980">
 
       <!-- Left: outfit slots + name -->
-      <Border Grid.Column="0" BorderBrush="Gray" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,0">
+      <Border Grid.Column="0" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,0">
         <DockPanel>
-          <TextBlock DockPanel.Dock="Top" Text="Outfit slots" FontWeight="Bold" Margin="0,0,0,6" />
-          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,6">
-            <Button Name="RefreshButton" Content="Refresh" Click="RefreshButton_Click" IsEnabled="False"
+          <TextBlock DockPanel.Dock="Top" Text="Outfit slots" Classes="sectionHeader" Margin="0,0,0,6" />
+          <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+            <Button Name="RefreshButton" Content="Refresh" Click="RefreshButton_Click" IsEnabled="False" Margin="0,0,6,6"
                     ToolTip.Tip="Re-read the slot list from GTA V" />
-            <Button Name="NewOutfitButton" Content="New outfit" Click="NewOutfitButton_Click"
+            <Button Name="NewOutfitButton" Content="New outfit" Click="NewOutfitButton_Click" Margin="0,0,6,6"
                     ToolTip.Tip="Clear the name and all components to build a fresh outfit from scratch" />
-          </StackPanel>
+            <Button Name="UndoButton" Content="Undo" Click="UndoButton_Click" IsEnabled="False" Margin="0,0,6,6"
+                    ToolTip.Tip="Undo the last change to the name or components" />
+            <Button Name="RedoButton" Content="Redo" Click="RedoButton_Click" IsEnabled="False" Margin="0,0,6,6"
+                    ToolTip.Tip="Redo the change that was just undone" />
+          </WrapPanel>
           <StackPanel DockPanel.Dock="Bottom" Spacing="4" Margin="0,8,0,0">
             <TextBlock Text="Name (max 31 bytes):" />
             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -56,26 +113,39 @@
       <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
 
       <!-- Middle: components -->
-      <Border Grid.Column="2" BorderBrush="Gray" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,0">
+      <Border Grid.Column="2" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,0">
         <DockPanel>
-          <TextBlock DockPanel.Dock="Top" Text="Build outfit (draw / texture)" FontWeight="Bold" Margin="0,0,0,6" />
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+            <TextBlock Text="Build outfit (draw / texture)" Classes="sectionHeader" VerticalAlignment="Center" />
+            <Button Name="OpenVisualReferenceButton" Content="Visual reference (amethxst.dev) ↗" Click="OpenVisualReferenceButton_Click"
+                    DockPanel.Dock="Right" HorizontalAlignment="Right"
+                    ToolTip.Tip="Opens amethxst.dev's GTA outfit builder in your default browser, as its own separate window - for looking at visually while you build here, nothing is embedded or sent" />
+          </DockPanel>
           <Button DockPanel.Dock="Bottom" Name="SaveComponentsButton" Content="Save components to selected slot"
                   Click="SaveComponentsButton_Click" IsEnabled="False" Margin="0,8,0,0" HorizontalAlignment="Left"
                   ToolTip.Tip="Write the components below to the selected slot on the console" />
-          <Border Name="PreviewBorder" DockPanel.Dock="Bottom" BorderBrush="Gray" BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,8,0,0">
-            <StackPanel Spacing="4">
-              <TextBlock Text="Preview (what Export / Apply / Save preset will use)" FontWeight="Bold" />
-              <TextBox Name="PreviewText" IsReadOnly="True" FontFamily="monospace" FontSize="11"
-                       TextWrapping="NoWrap" AcceptsReturn="True" Height="140"
-                       Background="Transparent" BorderThickness="0" />
-              <TextBlock Name="PreviewStatusLabel" Text="Looks valid." Foreground="Gray" TextWrapping="Wrap" />
-              <Button Name="ApplyBuiltOutfitButton" Content="Apply built outfit to selected slot" Click="ApplyBuiltOutfitButton_Click"
-                      IsEnabled="False" HorizontalAlignment="Left"
-                      ToolTip.Tip="Build the outfit above first, then send name + all components to the console in one step" />
-            </StackPanel>
-          </Border>
+          <!-- One scroll region holding both the component cards and the preview,
+               stacked in natural document order - so the preview sits directly
+               under Props with no stretched gap, and the whole area only scrolls
+               (as one unit) if a window is too small to fit everything, instead
+               of the preview being pinned to the window's bottom edge regardless
+               of how much the cards above it actually need. -->
           <ScrollViewer>
-            <StackPanel Name="ComponentsPanel" Spacing="4" />
+            <StackPanel Spacing="10">
+              <StackPanel Name="ComponentsPanel" Spacing="4" />
+              <Border Name="PreviewBorder" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="8">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Preview (what Export / Apply / Save preset will use)" Classes="sectionHeader" />
+                  <TextBox Name="PreviewText" IsReadOnly="True" FontFamily="monospace" FontSize="11"
+                           TextWrapping="NoWrap" AcceptsReturn="True" Height="130"
+                           Background="Transparent" BorderThickness="0" />
+                  <TextBlock Name="PreviewStatusLabel" Text="Looks valid." Foreground="Gray" TextWrapping="Wrap" />
+                  <Button Name="ApplyBuiltOutfitButton" Content="Apply built outfit to selected slot" Click="ApplyBuiltOutfitButton_Click"
+                          IsEnabled="False" HorizontalAlignment="Left"
+                          ToolTip.Tip="Build the outfit above first, then send name + all components to the console in one step" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
           </ScrollViewer>
         </DockPanel>
       </Border>
@@ -83,10 +153,16 @@
       <GridSplitter Grid.Column="3" Background="Transparent" ResizeDirection="Columns" />
 
       <!-- Right: import / export / presets -->
-      <Border Grid.Column="4" BorderBrush="Gray" BorderThickness="1" CornerRadius="4" Padding="10">
-        <DockPanel>
-          <TextBlock DockPanel.Dock="Top" Text="Import / Export" FontWeight="Bold" Margin="0,0,0,6" />
-          <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,10">
+      <Border Grid.Column="4" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="10">
+        <!-- The whole column is one scroll region: a DockPanel with this many
+             fixed Top/Bottom rows does not shrink them proportionally when the
+             window gets short, so a fill child in the middle can be squeezed to
+             zero height (invisible) or, worse, bleed into a docked row
+             (overlap). Scrolling the entire column as a unit guarantees every
+             control stays reachable at any window size instead of vanishing. -->
+        <ScrollViewer>
+          <StackPanel Spacing="6">
+            <TextBlock Text="Import / Export" Classes="sectionHeader" />
             <TextBox Name="ImportBox" Height="140" AcceptsReturn="True" TextWrapping="Wrap"
                      Watermark="name = My outfit&#10;top = 7/0&#10;undershirt = 15/0&#10;..." />
             <CheckBox Name="KeepNameOnImportCheckBox" Content="Keep current name when importing"
@@ -96,21 +172,81 @@
               <Button Name="ImportFileButton" Content="Import .txt…" Click="ImportFileButton_Click" IsEnabled="False" Margin="0,0,6,6" />
               <Button Name="ExportFileButton" Content="Export…" Click="ExportFileButton_Click" IsEnabled="True" Margin="0,0,6,6"
                       ToolTip.Tip="Save the current preview to a .txt file - works even while disconnected" />
+              <Button Name="ImportJsonButton" Content="Import JSON…" Click="ImportJsonButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+              <Button Name="ExportJsonButton" Content="Export JSON…" Click="ExportJsonButton_Click" IsEnabled="True" Margin="0,0,6,6"
+                      ToolTip.Tip="Save the current preview as JSON - works even while disconnected" />
+              <Button Name="CopyOutfitCodeButton" Content="Copy code" Click="CopyOutfitCodeButton_Click" Margin="0,0,6,6"
+                      ToolTip.Tip="Copy a compact text code of the current build (name + all 16 components) to the clipboard" />
+              <Button Name="PasteOutfitCodeButton" Content="Paste code" Click="PasteOutfitCodeButton_Click" IsEnabled="False" Margin="0,0,6,6"
+                      ToolTip.Tip="Paste a code copied with Copy code and apply it to the selected slot" />
+            </WrapPanel>
+
+            <TextBlock Text="Saved presets (local, on this PC)" Classes="sectionHeader" Margin="0,8,0,0" />
+            <DockPanel>
+              <ComboBox Name="SortModeComboBox" SelectedIndex="0" DockPanel.Dock="Right" Margin="6,0,0,0" SelectionChanged="SortModeComboBox_SelectionChanged">
+                <ComboBoxItem Content="Name" />
+                <ComboBoxItem Content="Recently edited" />
+              </ComboBox>
+              <TextBox Name="PresetSearchBox" Watermark="Search presets…" />
+            </DockPanel>
+            <ListBox Name="PresetListBox" SelectionChanged="PresetListBox_SelectionChanged" Height="160" />
+            <DockPanel>
+              <Button Name="ComparePresetsButton" Content="Compare" Click="ComparePresetsButton_Click" IsEnabled="False"
+                      DockPanel.Dock="Right" Margin="6,0,0,0"
+                      ToolTip.Tip="Compare the selected preset above with the one picked here; differences are printed to the log" />
+              <ComboBox Name="CompareWithComboBox" HorizontalAlignment="Stretch" PlaceholderText="Compare with…" />
+            </DockPanel>
+            <WrapPanel>
+              <Button Name="SavePresetButton" Content="Save as preset…" Click="SavePresetButton_Click" Margin="0,0,6,6"
+                      ToolTip.Tip="Save the current preview as a reusable local preset" />
+              <Button Name="LoadPresetButton" Content="Load into slot" Click="LoadPresetButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+              <Button Name="RenamePresetButton" Content="Rename…" Click="RenamePresetButton_Click" Margin="0,0,6,6" />
+              <Button Name="DeletePresetButton" Content="Delete" Click="DeletePresetButton_Click" Margin="0,0,6,6" />
+              <Button Name="DuplicatePresetButton" Content="Duplicate" Click="DuplicatePresetButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+              <Button Name="ToggleFavoritePresetButton" Content="☆ Favorite" Click="ToggleFavoritePresetButton_Click" IsEnabled="False" Margin="0,0,6,6" />
             </WrapPanel>
           </StackPanel>
-
-          <TextBlock DockPanel.Dock="Top" Text="Saved presets (local, on this PC)" FontWeight="Bold" Margin="0,4,0,6" />
-          <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-            <Button Name="SavePresetButton" Content="Save as preset…" Click="SavePresetButton_Click" Margin="0,0,6,6"
-                    ToolTip.Tip="Save the current preview as a reusable local preset" />
-            <Button Name="LoadPresetButton" Content="Load into slot" Click="LoadPresetButton_Click" IsEnabled="False" Margin="0,0,6,6" />
-            <Button Name="RenamePresetButton" Content="Rename…" Click="RenamePresetButton_Click" Margin="0,0,6,6" />
-            <Button Name="DeletePresetButton" Content="Delete" Click="DeletePresetButton_Click" Margin="0,0,6,6" />
-          </WrapPanel>
-          <TextBox Name="PresetSearchBox" DockPanel.Dock="Top" Watermark="Search presets…" Margin="0,0,0,6" />
-          <ListBox Name="PresetListBox" SelectionChanged="PresetListBox_SelectionChanged" />
-        </DockPanel>
+        </ScrollViewer>
       </Border>
+      </Grid>
+
+      <!-- Vehicle Studio: local-only notes/presets, same pattern as outfit
+           presets but never touching the console - there are no verified
+           vehicle memory offsets anywhere in this project, so this does not
+           pretend to read or write a real vehicle, by design. -->
+      <Grid Grid.Column="2" Name="VehicleStudioPage" IsVisible="False" ColumnDefinitions="300,10,*">
+        <Border Grid.Column="0" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="10">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="Vehicle notes (local, on this PC)" Classes="sectionHeader" Margin="0,0,0,6" />
+            <TextBlock DockPanel.Dock="Top" Text="Not connected to the console - no verified vehicle memory offsets exist for this project yet. This is just a place to keep your own vehicle configs."
+                       Foreground="Gray" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8" />
+            <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+              <Button Name="NewVehicleNoteButton" Content="New" Click="NewVehicleNoteButton_Click" Margin="0,0,6,6" />
+              <Button Name="SaveVehicleNoteButton" Content="Save" Click="SaveVehicleNoteButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+              <Button Name="DuplicateVehicleNoteButton" Content="Duplicate" Click="DuplicateVehicleNoteButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+              <Button Name="DeleteVehicleNoteButton" Content="Delete" Click="DeleteVehicleNoteButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+            </WrapPanel>
+            <ListBox Name="VehicleNoteListBox" SelectionChanged="VehicleNoteListBox_SelectionChanged" />
+          </DockPanel>
+        </Border>
+
+        <Border Grid.Column="2" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="10">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Vehicle details" Classes="sectionHeader" />
+            <TextBlock Text="Name" Foreground="Gray" FontSize="11" />
+            <TextBox Name="VehicleNameBox" Watermark="e.g. My Zentorno" />
+            <TextBlock Text="Model / plate" Foreground="Gray" FontSize="11" />
+            <TextBox Name="VehicleModelBox" Watermark="Model name or plate text" />
+            <TextBlock Text="Primary / secondary color (your own notes)" Foreground="Gray" FontSize="11" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBox Name="VehiclePrimaryColorBox" Width="160" Watermark="Primary color" />
+              <TextBox Name="VehicleSecondaryColorBox" Width="160" Watermark="Secondary color" />
+            </StackPanel>
+            <TextBlock Text="Notes" Foreground="Gray" FontSize="11" />
+            <TextBox Name="VehicleNotesBox" AcceptsReturn="True" TextWrapping="Wrap" Height="180" Watermark="Mods, plans, anything you want to remember..." />
+          </StackPanel>
+        </Border>
+      </Grid>
     </Grid>
   </DockPanel>
 </Window>

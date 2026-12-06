@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using AriseOutfitRtm.Core.Outfits;
 using Xunit;
 
@@ -87,6 +88,49 @@ namespace AriseOutfitRtm.Core.Tests
 
             var names = store.ListPresetNames();
             Assert.Single(names);
+        }
+
+        [Fact]
+        public void Duplicate_CopiesTextUnderAnAutoNumberedName()
+        {
+            store.Save("Fit", "name = Fit\ntop = 1/0");
+
+            string copyName = store.Duplicate("Fit");
+            Assert.Equal("Fit copy", copyName);
+            Assert.Equal("name = Fit\ntop = 1/0", store.Load(copyName));
+
+            string secondCopyName = store.Duplicate("Fit");
+            Assert.Equal("Fit copy 2", secondCopyName);
+        }
+
+        [Fact]
+        public void Favorites_PersistAndExcludeDeletedPresets()
+        {
+            store.Save("A", "name = A");
+            store.Save("B", "name = B");
+
+            store.SetFavorite("A", true);
+            store.SetFavorite("B", true);
+            Assert.True(store.IsFavorite("A"));
+            Assert.Equal(new[] { "A", "B" }, store.ListFavorites().OrderBy(n => n));
+
+            store.SetFavorite("A", false);
+            Assert.False(store.IsFavorite("A"));
+
+            store.Delete("B");
+            Assert.DoesNotContain("B", store.ListFavorites());
+        }
+
+        [Fact]
+        public void ListPresetNames_DoesNotIncludeTheFavoritesSidecarFile()
+        {
+            store.Save("A", "name = A");
+            store.SetFavorite("A", true);
+
+            var names = store.ListPresetNames();
+
+            Assert.Single(names);
+            Assert.Equal("A", names[0]);
         }
     }
 }
