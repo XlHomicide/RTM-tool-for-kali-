@@ -1557,6 +1557,7 @@ namespace AriseOutfitRtm.Gui
             StoryModeBackupNowButton.IsEnabled = save != null;
             StoryModeVerifyButton.IsEnabled = save != null;
             StoryModeCompareButton.IsEnabled = save != null && !save.IsDirectory;
+            StoryModeValidateButton.IsEnabled = save != null && !save.IsDirectory;
 
             StoryModeSelectedSaveLabel.Text = save == null
                 ? "No save selected."
@@ -1628,6 +1629,34 @@ namespace AriseOutfitRtm.Gui
             {
                 StoryModeActionResultLabel.Text = "Compare failed: " + ex.Message;
                 Log("Story Mode compare error: " + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// "Payload Manager": this project has no live-memory payload for Story Mode (the
+        /// GoldHEN/ps4debug payload in AriseOutfitRtm.Core.Connection only targets GTA Online
+        /// outfits, with its own verified offsets.ini - there is no verified Story Mode memory
+        /// address table to add to it). For Story Mode, the save file itself is the "payload":
+        /// this runs the real decrypt/parse pipeline one stage at a time and reports exactly
+        /// where it stops, never claiming a save works until every stage actually ran.
+        /// </summary>
+        private void StoryModeValidateButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            SaveFileInfo? save = SelectedStoryModeSave();
+            if (save == null || save.IsDirectory)
+                return;
+
+            try
+            {
+                PayloadValidationReport report = SavePayloadValidator.Validate(save.FullPath);
+                var lines = report.Steps.Select(s => $"{(s.Passed ? "OK  " : "FAIL")} {s.Name}: {s.Detail}");
+                StoryModeActionResultLabel.Text = $"{report.Summary}\n\n" + string.Join("\n", lines);
+                Log($"Story Mode: validated '{save.Name}' - loadable={report.IsLoadable}.");
+            }
+            catch (Exception ex)
+            {
+                StoryModeActionResultLabel.Text = "Validate failed: " + ex.Message;
+                Log("Story Mode validate error: " + ex.Message);
             }
         }
 
@@ -2608,21 +2637,43 @@ namespace AriseOutfitRtm.Gui
             {
                 bool confirmed = await Dialogs.ConfirmAsync(this, "Export modified save",
                     overwritingOriginal
-                        ? $"This will OVERWRITE your loaded save at '{destination}'. A backup of the original is strongly recommended first (use 'Backup now' on the left for the original file). Continue?"
+                        ? $"This will OVERWRITE your loaded save at '{destination}'. A backup of the original is made automatically first. Continue?"
                         : $"'{destination}' already exists and will be overwritten. Continue?");
                 if (!confirmed)
                     return;
             }
 
+            string? autoBackupPath = null;
             try
             {
+                // Never overwrite the original without a backup first - automatic, not just advised.
+                if (overwritingOriginal && File.Exists(destination))
+                {
+                    SaveFileInfo originalInfo = new()
+                    {
+                        FullPath = destination,
+                        Name = Path.GetFileName(destination),
+                        IsDirectory = false,
+                    };
+                    autoBackupPath = storyModeBackupManager.CreateBackup(originalInfo).BackupPath;
+                    RefreshStoryModeBackupList();
+                }
+
                 storyModeEditableDocument.Save(destination);
-                StoryModeActionResultLabel.Text = $"Exported modified save to:\n{destination}";
-                Log($"Story Mode: exported modified save to '{destination}'.");
+
+                // Never report success without checking: reload what was actually written and
+                // verify its checksum, instead of assuming Save() succeeded just because it returned.
+                GtaVPs4SaveDocument reloaded = GtaVPs4SaveDocument.Load(destination);
+                string backupNote = autoBackupPath != null ? $"\nOriginal backed up to:\n{autoBackupPath}" : "";
+                StoryModeActionResultLabel.Text = reloaded.Integrity.IsValid
+                    ? $"Exported and verified (checksum OK) to:\n{destination}{backupNote}"
+                    : $"Exported to:\n{destination}{backupNote}\nWARNING: re-reading the exported file failed checksum verification ({reloaded.Integrity.Summary}). Do not trust this file - please report this.";
+                Log($"Story Mode: exported modified save to '{destination}', re-verified checksum valid={reloaded.Integrity.IsValid}.");
             }
             catch (Exception ex)
             {
-                StoryModeActionResultLabel.Text = "Export failed: " + ex.Message;
+                StoryModeActionResultLabel.Text = "Export failed: " + ex.Message +
+                    (autoBackupPath != null ? $"\n(The original is unharmed - it was backed up to:\n{autoBackupPath})" : "");
                 Log("Story Mode export error: " + ex.Message);
             }
         }

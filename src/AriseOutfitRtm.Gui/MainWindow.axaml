@@ -300,6 +300,7 @@
               <Button Name="StoryModeBackupNowButton" Content="Backup now" Click="StoryModeBackupNowButton_Click" IsEnabled="False" Margin="0,0,6,6" />
               <Button Name="StoryModeVerifyButton" Content="Verify integrity (SHA-256)" Click="StoryModeVerifyButton_Click" IsEnabled="False" Margin="0,0,6,6" />
               <Button Name="StoryModeCompareButton" Content="Compare with file..." Click="StoryModeCompareButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+              <Button Name="StoryModeValidateButton" Content="Payload Manager: validate" Click="StoryModeValidateButton_Click" IsEnabled="False" Margin="0,0,6,6" />
             </WrapPanel>
             <Border DockPanel.Dock="Top" BorderBrush="Gray" BorderThickness="1" CornerRadius="3" Padding="8" Margin="0,0,0,14">
               <TextBlock Name="StoryModeActionResultLabel" Text="No action run yet." TextWrapping="Wrap" FontFamily="monospace" FontSize="11" />
