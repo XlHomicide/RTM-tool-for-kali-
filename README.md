@@ -18,6 +18,7 @@ real hardware, it says so explicitly rather than implying it works.
 
 | Module | What it does |
 |---|---|
+| **Dashboard** | The app's default landing page: a real-time summary of this session's actual connection/project state (nothing simulated), quick-launch buttons for every other module, and the entry point for the first-time setup wizard. See [Dashboard and first-time setup](#dashboard-and-first-time-setup) below. |
 | **Outfit Studio** | Live GTA V **Online** outfit editing on a connected PS4 — reads/writes the 20 character outfit slots and every clothing component/prop directly in the game's memory. |
 | **Vehicle Studio** | A local, offline notes keeper for your own vehicles (name, model/plate, colours, notes). Not connected to any console or memory address — there is no verified vehicle live-memory table to edit against. |
 | **Story Mode Studio** | Real, offline editing of a GTA V PS4 Story Mode **save file**: money & per-character ability stats, mission completion/order and the 100% checklist, weapons & inventory (all three protagonists), safehouse garages, hangars/docks/helipads, business ownership, collectibles, Ammu-Nation/wardrobe/Director Mode/Flight School unlocks, and all Strangers & Freaks missions. Includes save detection, automatic backups, and integrity validation. |
@@ -33,14 +34,15 @@ in the relevant section below.
 
 ### What's genuinely tested vs. what isn't
 
-- **Tested by the automated suite (359/359 passing, no PS4 required):**
+- **Tested by the automated suite (364/364 passing, no PS4 required):**
   outfit text import/export, `offsets.ini`/`game.ini` parsing, outfit
   validation ranges, the local outfit/vehicle note stores, PS4 connection
   error handling, every Story Mode save-editing feature in the table above
   (against real save-format parsing/encryption, not mocked data), the Memory
-  Inspector's address-book/scanner/pointer/watchlist logic, and the full Mod
+  Inspector's address-book/scanner/pointer/watchlist logic, the full Mod
   Menu Creator data model (projects, options, themes, custom functions,
-  controller mapping, compatibility findings).
+  controller mapping, compatibility findings), and the Dashboard's local
+  user-preferences store (first-run state, favourites/pins).
 - **Not verified here, and should not be claimed as working until you verify
   it yourself:** actually connecting to a real PS4 and exercising the live
   parts (Outfit Studio's memory writes, Memory Inspector's live reads,
@@ -56,6 +58,34 @@ in the relevant section below.
   PS4's own per-console save "keystone" layer (a save pulled straight off a
   console, rather than exported via its Back Up to USB feature or similar,
   needs Apollo/Save Mounter or equivalent first).
+
+## Dashboard and first-time setup
+
+The Dashboard is the default page on launch. It shows this session's real
+connection status (PS4/GTA V, firmware, verified target) and current Mod
+Menu Creator project — never simulated placeholder values — a row of
+quick-launch buttons for every other module, an honest "Updates" box (this
+build has no auto-update mechanism, and the box says so rather than
+pretending to check), and a Recent activity panel that merges this app's
+existing connection-history and payload-upload logs (not a separate,
+newly-invented tracking system).
+
+On the very first launch (no `preferences.json` yet in this app's config
+folder), a first-time setup wizard opens automatically over the Dashboard.
+It has six steps — Welcome, a read-only system check (OS/.NET runtime),
+PS4 connection (reachability check and connect, reusing the exact same
+connection code as the main toolbar), GTA V detection, a compatibility
+summary, and Finish — and every step can be skipped. **Test reachability**
+and **Connect now** run real network checks against the IP you enter; the
+wizard never fabricates a result. Skipping or finishing the wizard marks
+first-run as complete so it won't reappear automatically; **Run first-time
+setup again**, on the Dashboard, reopens it any time.
+
+Not yet built: Beginner/Advanced interface modes, global search,
+favourites/pinning UI (the preferences file already has fields reserved for
+this), contextual help tooltips, an automated diagnostics/repair centre,
+autosave/crash recovery, notifications, and accessibility/theming options.
+These are intentionally left out rather than half-implemented.
 
 ## Installation
 
@@ -90,7 +120,7 @@ cd RTM-tool-for-kali-
 ```
 
 `./build.sh` alone restores and builds a Debug configuration and runs the
-359-test suite — no PS4 required for this step, and it's the quickest way to
+364-test suite — no PS4 required for this step, and it's the quickest way to
 confirm your machine can build the app at all. `./build.sh publish` is
 optional and only needed if you want a self-contained build that doesn't
 need `dotnet` on `PATH` at launch time; `./run.sh` falls back to
@@ -199,8 +229,9 @@ src/
     Memory/                       Memory Inspector: live viewer, scanner, pointer chains, watchlist, address book
     ModMenu/                      Mod Menu Creator: project model, editor, validator, packager, compatibility manager
     OutfitRtmSession.cs           Ties outfit-editing connection flow together (ported from MainForm's connect flow)
+    Onboarding/                    Dashboard/wizard local preferences (first-run state, favourites/pins)
   AriseOutfitRtm.Gui/              Avalonia UI (replaces the original's WinForms UI)
-  AriseOutfitRtm.Core.Tests/        xunit tests that don't need a PS4 (359 tests)
+  AriseOutfitRtm.Core.Tests/        xunit tests that don't need a PS4 (364 tests)
 profile/                           offsets.ini, game.ini, outfit_example.txt (ported game data)
 payload/                           ps4debug.bin (ps4debug-NG v1.3.4, GPL-3.0) + provenance notes
 THIRD_PARTY_LICENSES/              Full text of every third-party license, plus a per-file porting notice
@@ -287,7 +318,7 @@ tracker or CI pipeline. If you're working from a fork:
   steps to reproduce, and — for anything PS4-connection-related — your
   firmware/GoldHEN/GTA V version.
 - **Running tests:** `./build.sh` restores, builds and runs the full
-  359-test suite; none of it needs a PS4. Run
+  364-test suite; none of it needs a PS4. Run
   `dotnet test src/AriseOutfitRtm.Core.Tests/AriseOutfitRtm.Core.Tests.csproj`
   directly for faster iteration without rebuilding `./publish`.
 - **Coding standards:** match the existing pattern in the module you're
@@ -303,7 +334,13 @@ tracker or CI pipeline. If you're working from a fork:
 
 ## Changelog
 
-- **This update:** extended Mod Menu Creator with a Feature Builder (custom
+- **This update:** added a Dashboard (default landing page: real connection/
+  project status, quick-launch buttons, merged recent-activity log) and a
+  skippable six-step first-time setup wizard that auto-opens on first launch
+  and reuses the existing PS4/GTA V connection code rather than duplicating
+  it. New `Onboarding` local-preferences store, covered by 5 new tests
+  (364 total).
+- Extended Mod Menu Creator with a Feature Builder (custom
   reusable functions with explicit placeholder/connected status), 4 built-in
   theme presets plus saving your own, a documentation-only controller-
   mapping tab, and a Compatibility Manager whose findings surface in

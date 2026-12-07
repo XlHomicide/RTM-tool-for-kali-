@@ -6,6 +6,7 @@
         Width="1600" Height="980" MinWidth="1340" MinHeight="860"
         WindowStartupLocation="CenterScreen"
         Background="#0A0A0C">
+  <Grid>
   <DockPanel Margin="10">
 
     <!-- Brand header: official logo mark + wordmark + tagline (left), real PS4/GTA V
@@ -67,7 +68,9 @@
                        HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Width="80" />
           </StackPanel>
           <StackPanel Spacing="6">
-            <ToggleButton Name="OutfitStudioNavButton" Content="Outfit Studio" IsChecked="True" HorizontalAlignment="Stretch"
+            <ToggleButton Name="DashboardNavButton" Content="Dashboard" IsChecked="True" HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Center" FontSize="12" Padding="4,8" Click="DashboardNavButton_Click" />
+            <ToggleButton Name="OutfitStudioNavButton" Content="Outfit Studio" HorizontalAlignment="Stretch"
                           HorizontalContentAlignment="Center" FontSize="12" Padding="4,8" Click="OutfitStudioNavButton_Click" />
             <ToggleButton Name="VehicleStudioNavButton" Content="Vehicle Studio" HorizontalAlignment="Stretch"
                           HorizontalContentAlignment="Center" FontSize="12" Padding="4,8" Click="VehicleStudioNavButton_Click" />
@@ -85,7 +88,74 @@
         </DockPanel>
       </Border>
 
-      <Grid Grid.Column="2" Name="OutfitStudioPage" ColumnDefinitions="260,6,*,6,300" MinWidth="980">
+      <Grid Grid.Column="2" Name="DashboardPage" ColumnDefinitions="*,10,320">
+
+        <!-- Left: connection/compatibility status, quick launch, notifications -->
+        <Border Grid.Column="0" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="14">
+          <ScrollViewer>
+            <StackPanel Spacing="14">
+              <StackPanel Spacing="2">
+                <TextBlock Text="Dashboard" Classes="sectionHeader" FontSize="16" />
+                <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="11"
+                           Text="A real-time summary of this session's actual connection/project state - nothing here is simulated. Quick-launch any studio below, or re-run the first-time setup." />
+              </StackPanel>
+
+              <Border Classes="panel" BorderThickness="1" CornerRadius="4" Padding="10">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Connection status" FontSize="13" FontWeight="Bold" />
+                  <TextBlock Name="DashboardPs4StatusLabel" Text="PS4: Not connected" />
+                  <TextBlock Name="DashboardGameStatusLabel" Text="GTA V: Not connected" />
+                  <TextBlock Name="DashboardFirmwareLabel" Text="Firmware: —" Foreground="Gray" />
+                  <TextBlock Name="DashboardCompatibilityLabel" TextWrapping="Wrap" Foreground="Gray" FontSize="11"
+                             Text="Verified target: GTA V 1.57 (CUSA00411/CUSA00419)." />
+                </StackPanel>
+              </Border>
+
+              <Border Classes="panel" BorderThickness="1" CornerRadius="4" Padding="10">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Current project" FontSize="13" FontWeight="Bold" />
+                  <TextBlock Name="DashboardCurrentProjectLabel" Text="No Mod Menu Creator project loaded." TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+
+              <StackPanel Spacing="6">
+                <TextBlock Text="Jump to a studio" FontSize="13" FontWeight="Bold" />
+                <WrapPanel>
+                  <Button Content="Outfit Studio" Click="DashboardOutfitStudioButton_Click" Margin="0,0,6,6" Padding="14,10" />
+                  <Button Content="Vehicle Studio" Click="DashboardVehicleStudioButton_Click" Margin="0,0,6,6" Padding="14,10" />
+                  <Button Content="Story Mode Studio" Click="DashboardStoryModeStudioButton_Click" Margin="0,0,6,6" Padding="14,10" />
+                  <Button Content="Memory Inspector" Click="DashboardMemoryInspectorButton_Click" Margin="0,0,6,6" Padding="14,10" />
+                  <Button Content="Console Manager" Click="DashboardConsoleManagerButton_Click" Margin="0,0,6,6" Padding="14,10" />
+                  <Button Content="Payload Centre" Click="DashboardPayloadCentreButton_Click" Margin="0,0,6,6" Padding="14,10" />
+                  <Button Content="Mod Menu Creator" Click="DashboardModMenuCreatorButton_Click" Margin="0,0,6,6" Padding="14,10" />
+                </WrapPanel>
+              </StackPanel>
+
+              <Border Classes="panel" BorderThickness="1" CornerRadius="4" Padding="10">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Updates" FontSize="13" FontWeight="Bold" />
+                  <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="11"
+                             Text="Not implemented: this build has no auto-update mechanism or update-check endpoint. Get new versions the same way you got this one." />
+                </StackPanel>
+              </Border>
+
+              <Button Name="DashboardRunSetupButton" Content="Run first-time setup again" Click="DashboardRunSetupButton_Click" HorizontalAlignment="Left" />
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
+
+        <!-- Right: recent activity, merged from real connection/payload logs -->
+        <Border Grid.Column="2" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="10">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="Recent activity" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
+            <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,0,0,6"
+                       Text="The real connection and payload-upload history, merged and time-sorted - not a separate, newly-invented log." />
+            <ListBox Name="DashboardRecentActivityListBox" />
+          </DockPanel>
+        </Border>
+      </Grid>
+
+      <Grid Grid.Column="2" Name="OutfitStudioPage" IsVisible="False" ColumnDefinitions="260,6,*,6,300" MinWidth="980">
 
       <!-- Left: outfit slots + name -->
       <Border Grid.Column="0" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,0">
@@ -1282,4 +1352,84 @@
       </Grid>
     </Grid>
   </DockPanel>
+
+  <!-- First-time setup wizard: a full-window overlay, hidden once FirstRunCompleted
+       (or "Skip setup" is clicked) is persisted via UserPreferencesStore. Every check
+       in it calls the exact same PS4Connection/OutfitRtmSession methods the main
+       toolbar's "1. Connect PS4" / "2. Connect GTA V" buttons use - nothing here is a
+       separate, simulated connection path. -->
+  <Border Name="SetupWizardOverlay" IsVisible="False" Background="#C0000000">
+    <Border Classes="panel" BorderThickness="1" BorderBrush="{DynamicResource EnkishCrimsonDim}" CornerRadius="6"
+            Width="640" MaxHeight="760" Padding="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="0,0,0,10">
+          <Image Source="avares://AriseOutfitRtm.Gui/Assets/Branding/enkish-mark-64.png" Width="32" Height="32" />
+          <TextBlock Text="First-time setup" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource EnkishSilver}" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <WrapPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+          <Button Name="WizardBackButton" Content="Back" Click="WizardBackButton_Click" Margin="0,0,6,0" />
+          <Button Name="WizardNextButton" Content="Next" Click="WizardNextButton_Click" Margin="0,0,6,0" />
+          <Button Name="WizardSkipButton" Content="Skip setup for now" Click="WizardSkipButton_Click" />
+        </WrapPanel>
+
+        <ScrollViewer>
+          <StackPanel Spacing="14">
+
+            <!-- Step 0: Welcome -->
+            <StackPanel Name="WizardStep0" Spacing="8">
+              <TextBlock Text="Welcome to ENKISH GTA RTM." FontWeight="Bold" />
+              <TextBlock TextWrapping="Wrap"
+                         Text="This app works with GTA V on a jailbroken PS4 (Outfit Studio, Memory Inspector, Console Manager - needs a console) and with offline Story Mode save files (Story Mode Studio, Mod Menu Creator - no console needed). This wizard checks what it can actually verify on your machine and console; it never simulates a check it can't really run, and you can skip any step and come back to it later from the Dashboard." />
+            </StackPanel>
+
+            <!-- Step 1: System check -->
+            <StackPanel Name="WizardStep1" Spacing="8" IsVisible="False">
+              <TextBlock Text="System check" FontWeight="Bold" />
+              <TextBlock TextWrapping="Wrap" Text="This is a read-only confirmation, not a test that can fail - if this wizard is running, the one hard requirement below is already met." />
+              <TextBlock Name="WizardOsLabel" Text="Operating system: —" />
+              <TextBlock Name="WizardDotnetLabel" Text=".NET runtime: —" />
+            </StackPanel>
+
+            <!-- Step 2: PS4 connection -->
+            <StackPanel Name="WizardStep2" Spacing="8" IsVisible="False">
+              <TextBlock Text="Connect your PS4 (optional - needed for Outfit Studio, Memory Inspector, Console Manager)" FontWeight="Bold" TextWrapping="Wrap" />
+              <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="11"
+                         Text="Requires: PS4 jailbroken with GoldHEN (firmware 14.00/14.02), Payload Loader and FTP enabled in its Server Settings. Story Mode Studio and Mod Menu Creator don't need any of this - skip ahead if that's all you want." />
+              <TextBlock Text="PS4 IP address" FontSize="11" Foreground="Gray" />
+              <TextBox Name="WizardIpBox" Watermark="192.168.1.x" />
+              <WrapPanel>
+                <Button Name="WizardTestReachabilityButton" Content="Test reachability" Click="WizardTestReachabilityButton_Click" Margin="0,0,6,6" />
+                <Button Name="WizardConnectPs4Button" Content="Connect now" Click="WizardConnectPs4Button_Click" Margin="0,0,6,6" />
+              </WrapPanel>
+              <TextBlock Name="WizardPs4ResultLabel" TextWrapping="Wrap" Text="Not tested yet." />
+            </StackPanel>
+
+            <!-- Step 3: GTA V detection -->
+            <StackPanel Name="WizardStep3" Spacing="8" IsVisible="False">
+              <TextBlock Text="Detect GTA V (optional - needed for Outfit Studio only)" FontWeight="Bold" TextWrapping="Wrap" />
+              <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="11"
+                         Text="Needs GTA V already running and online on the PS4, and a successful PS4 connection from the previous step." />
+              <Button Name="WizardConnectGameButton" Content="Connect to GTA V now" Click="WizardConnectGameButton_Click" HorizontalAlignment="Left" />
+              <TextBlock Name="WizardGameResultLabel" TextWrapping="Wrap" Text="Not tested yet." />
+            </StackPanel>
+
+            <!-- Step 4: Compatibility summary -->
+            <StackPanel Name="WizardStep4" Spacing="8" IsVisible="False">
+              <TextBlock Text="Compatibility summary" FontWeight="Bold" />
+              <TextBlock Name="WizardCompatibilitySummaryLabel" TextWrapping="Wrap" Text="—" />
+            </StackPanel>
+
+            <!-- Step 5: Finish -->
+            <StackPanel Name="WizardStep5" Spacing="8" IsVisible="False">
+              <TextBlock Text="Setup complete" FontWeight="Bold" />
+              <TextBlock TextWrapping="Wrap" Text="You can re-run this wizard any time from the Dashboard's 'Run first-time setup again' button - nothing here is one-time-only." />
+            </StackPanel>
+
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+  </Border>
+  </Grid>
 </Window>

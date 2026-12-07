@@ -16,6 +16,7 @@ using AriseOutfitRtm.Core.Common;
 using AriseOutfitRtm.Core.Connection;
 using AriseOutfitRtm.Core.MemoryInspector;
 using AriseOutfitRtm.Core.ModMenu;
+using AriseOutfitRtm.Core.Onboarding;
 using AriseOutfitRtm.Core.Outfits;
 using AriseOutfitRtm.Core.Ps4Debug;
 using AriseOutfitRtm.Core.StoryMode;
@@ -88,6 +89,10 @@ namespace AriseOutfitRtm.Gui
 
         // ---- Mod Menu Creator state ----------------------------------------------
         private readonly ModMenuProjectStore modMenuProjectStore;
+
+        // ---- Dashboard / first-time setup wizard state ---------------------------
+        private readonly UserPreferencesStore userPreferencesStore;
+        private readonly UserPreferences userPreferences;
         private IReadOnlyList<string> modMenuProjectNames = new List<string>();
         private ModMenuProject? modMenuCurrentProject;
         private string? modMenuCurrentMenuId;
@@ -213,6 +218,9 @@ namespace AriseOutfitRtm.Gui
             payloadDirectory = Path.Combine(baseDirectory, "payload");
             modMenuProjectStore = new ModMenuProjectStore(Path.Combine(appDataRoot, "mod-menu-projects"));
 
+            userPreferencesStore = new UserPreferencesStore(Path.Combine(appDataRoot, "preferences.json"));
+            userPreferences = userPreferencesStore.Load();
+
             BuildComponentRows();
             ReapplyComponentSearch();
             RefreshPresetList();
@@ -257,6 +265,13 @@ namespace AriseOutfitRtm.Gui
 
             NameBox.TextChanged += (_, _) => { UpdateNameCounter(); UpdatePreview(); };
             PresetSearchBox.TextChanged += (_, _) => RefreshPresetList();
+
+            RefreshDashboard();
+            if (!userPreferences.FirstRunCompleted)
+            {
+                UpdateWizardStepVisibility();
+                SetupWizardOverlay.IsVisible = true;
+            }
         }
 
         // ---- logging / status --------------------------------------------------
@@ -295,32 +310,17 @@ namespace AriseOutfitRtm.Gui
 
             ConnectPs4Button.IsEnabled = false;
             SetBusy(true);
-            SetStatus("Connecting to PS4...", Brushes.Orange);
             try
             {
-                (bool success, string message) = await session.ConnectToPs4Async(ip, payloadPath);
-                Log(message);
-                LogConnectionHistory(ip, "PS4 connect", success, message);
-                payloadUploadLog.Append(new PayloadUploadLogEntry
-                {
-                    Ip = ip,
-                    PayloadFileName = Path.GetFileName(payloadPath),
-                    Success = success,
-                    Message = message,
-                });
-                RefreshPayloadUploadHistoryList();
+                (bool success, string _) = await ConnectPs4CoreAsync(ip);
                 if (success)
                 {
-                    SetStatus("Connected to PS4 - now connect to GTA V", Brushes.LightGreen);
-                    FirmwareLabel.Text = $"FW: {session.Connection.GetConsoleFirmwareText()}";
                     ConnectGameButton.IsEnabled = true;
                     DisconnectButton.IsEnabled = true;
                     CheckRunningPayloadVersionButton.IsEnabled = true;
-                    AppSettings.SaveLastIp(ip);
                 }
                 else
                 {
-                    SetStatus("PS4 connection failed", Brushes.OrangeRed);
                     ConnectPs4Button.IsEnabled = true;
                 }
             }
@@ -336,34 +336,46 @@ namespace AriseOutfitRtm.Gui
             }
         }
 
+        // Shared by the toolbar's "1. Connect PS4" button and the setup wizard's
+        // "Connect now" step - one real connection path, not two.
+        private async Task<(bool Success, string Message)> ConnectPs4CoreAsync(string ip)
+        {
+            SetStatus("Connecting to PS4...", Brushes.Orange);
+            (bool success, string message) = await session.ConnectToPs4Async(ip, payloadPath);
+            Log(message);
+            LogConnectionHistory(ip, "PS4 connect", success, message);
+            payloadUploadLog.Append(new PayloadUploadLogEntry
+            {
+                Ip = ip,
+                PayloadFileName = Path.GetFileName(payloadPath),
+                Success = success,
+                Message = message,
+            });
+            RefreshPayloadUploadHistoryList();
+            if (success)
+            {
+                SetStatus("Connected to PS4 - now connect to GTA V", Brushes.LightGreen);
+                FirmwareLabel.Text = $"FW: {session.Connection.GetConsoleFirmwareText()}";
+                AppSettings.SaveLastIp(ip);
+            }
+            else
+            {
+                SetStatus("PS4 connection failed", Brushes.OrangeRed);
+            }
+            RefreshDashboard();
+            return (success, message);
+        }
+
         private async void ConnectGameButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
             string ip = IpTextBox.Text?.Trim() ?? string.Empty;
             ConnectGameButton.IsEnabled = false;
             SetBusy(true);
-            SetStatus("Connecting to GTA V...", Brushes.Orange);
             try
             {
-                ConnectGameResult result = await session.ConnectToGameAsync(ip);
-                TitleIdLabel.Text = $"Title ID: {result.TitleId}";
-                if (result.Patch.Length > 0)
-                    PatchLabel.Text = $"Patch: {result.Patch}";
-
-                Log(result.Message);
-                LogConnectionHistory(ip, "GTA V connect", result.Success, result.Message);
-                if (result.Success)
-                {
-                    SetStatus($"GTA V found (PID {result.Pid})", Brushes.LightGreen);
-                    attached = true;
-                    SetOutfitControlsEnabled(true);
-                    SetMemoryInspectorControlsEnabled(true);
-                    await RefreshOutfitsAsync();
-                }
-                else
-                {
-                    SetStatus("GTA V connection failed", Brushes.OrangeRed);
+                ConnectGameResult result = await ConnectGameCoreAsync(ip);
+                if (!result.Success)
                     ConnectGameButton.IsEnabled = true;
-                }
             }
             catch (Exception ex)
             {
@@ -375,6 +387,34 @@ namespace AriseOutfitRtm.Gui
             {
                 SetBusy(false);
             }
+        }
+
+        // Shared by the toolbar's "2. Connect GTA V" button and the setup wizard's
+        // GTA V detection step - one real connection path, not two.
+        private async Task<ConnectGameResult> ConnectGameCoreAsync(string ip)
+        {
+            SetStatus("Connecting to GTA V...", Brushes.Orange);
+            ConnectGameResult result = await session.ConnectToGameAsync(ip);
+            TitleIdLabel.Text = $"Title ID: {result.TitleId}";
+            if (result.Patch.Length > 0)
+                PatchLabel.Text = $"Patch: {result.Patch}";
+
+            Log(result.Message);
+            LogConnectionHistory(ip, "GTA V connect", result.Success, result.Message);
+            if (result.Success)
+            {
+                SetStatus($"GTA V found (PID {result.Pid})", Brushes.LightGreen);
+                attached = true;
+                SetOutfitControlsEnabled(true);
+                SetMemoryInspectorControlsEnabled(true);
+                await RefreshOutfitsAsync();
+            }
+            else
+            {
+                SetStatus("GTA V connection failed", Brushes.OrangeRed);
+            }
+            RefreshDashboard();
+            return result;
         }
 
         private void DisconnectButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
@@ -1520,6 +1560,7 @@ namespace AriseOutfitRtm.Gui
 
         // ---- studio navigation --------------------------------------------------
 
+        private void DashboardNavButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ShowStudioPage(DashboardPage, DashboardNavButton);
         private void OutfitStudioNavButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ShowStudioPage(OutfitStudioPage, OutfitStudioNavButton);
 
         private void VehicleStudioNavButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ShowStudioPage(VehicleStudioPage, VehicleStudioNavButton);
@@ -1536,6 +1577,9 @@ namespace AriseOutfitRtm.Gui
 
         private void ShowStudioPage(Control page, ToggleButton navButton)
         {
+            DashboardPage.IsVisible = ReferenceEquals(page, DashboardPage);
+            if (DashboardPage.IsVisible)
+                RefreshDashboard();
             OutfitStudioPage.IsVisible = ReferenceEquals(page, OutfitStudioPage);
             VehicleStudioPage.IsVisible = ReferenceEquals(page, VehicleStudioPage);
             StoryModeStudioPage.IsVisible = ReferenceEquals(page, StoryModeStudioPage);
@@ -1544,6 +1588,7 @@ namespace AriseOutfitRtm.Gui
             PayloadCentrePage.IsVisible = ReferenceEquals(page, PayloadCentrePage);
             ModMenuCreatorPage.IsVisible = ReferenceEquals(page, ModMenuCreatorPage);
 
+            DashboardNavButton.IsChecked = ReferenceEquals(navButton, DashboardNavButton);
             OutfitStudioNavButton.IsChecked = ReferenceEquals(navButton, OutfitStudioNavButton);
             VehicleStudioNavButton.IsChecked = ReferenceEquals(navButton, VehicleStudioNavButton);
             StoryModeStudioNavButton.IsChecked = ReferenceEquals(navButton, StoryModeStudioNavButton);
@@ -1551,6 +1596,223 @@ namespace AriseOutfitRtm.Gui
             ConsoleManagerNavButton.IsChecked = ReferenceEquals(navButton, ConsoleManagerNavButton);
             PayloadCentreNavButton.IsChecked = ReferenceEquals(navButton, PayloadCentreNavButton);
             ModMenuCreatorNavButton.IsChecked = ReferenceEquals(navButton, ModMenuCreatorNavButton);
+        }
+
+        // ---- Dashboard -------------------------------------------------------------
+        private void DashboardOutfitStudioButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ShowStudioPage(OutfitStudioPage, OutfitStudioNavButton);
+        private void DashboardVehicleStudioButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ShowStudioPage(VehicleStudioPage, VehicleStudioNavButton);
+        private void DashboardStoryModeStudioButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ShowStudioPage(StoryModeStudioPage, StoryModeStudioNavButton);
+        private void DashboardMemoryInspectorButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ShowStudioPage(MemoryInspectorPage, MemoryInspectorNavButton);
+        private void DashboardConsoleManagerButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ShowStudioPage(ConsoleManagerPage, ConsoleManagerNavButton);
+        private void DashboardPayloadCentreButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ShowStudioPage(PayloadCentrePage, PayloadCentreNavButton);
+        private void DashboardModMenuCreatorButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ShowStudioPage(ModMenuCreatorPage, ModMenuCreatorNavButton);
+
+        private void DashboardRunSetupButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            wizardStepIndex = 0;
+            UpdateWizardStepVisibility();
+            SetupWizardOverlay.IsVisible = true;
+        }
+
+        private void RefreshDashboard()
+        {
+            DashboardPs4StatusLabel.Text = session.Connection.IsConnected
+                ? $"PS4: Connected ({IpTextBox.Text})"
+                : "PS4: Not connected";
+            DashboardGameStatusLabel.Text = attached
+                ? $"GTA V: Connected - {TitleIdLabel.Text}, {PatchLabel.Text}"
+                : "GTA V: Not connected";
+            DashboardFirmwareLabel.Text = FirmwareLabel.Text == "FW: —" ? "Firmware: not yet queried" : FirmwareLabel.Text!.Replace("FW:", "Firmware:");
+
+            DashboardCurrentProjectLabel.Text = modMenuCurrentProject != null
+                ? $"Mod Menu Creator: '{modMenuCurrentProject.Name}' ({modMenuCurrentProject.Menus.Count} menu(s), {modMenuCurrentProject.Menus.Sum(m => m.Options.Count)} option(s))"
+                : "No Mod Menu Creator project loaded.";
+
+            List<string> activity = connectionHistoryLog.LoadAll()
+                .Select(e => (object)e)
+                .Concat(payloadUploadLog.LoadAll().Select(e => (object)e))
+                .OrderByDescending(e => e is ConnectionHistoryEntry c ? c.TimestampUtc : ((PayloadUploadLogEntry)e).TimestampUtc)
+                .Take(30)
+                .Select(e => e.ToString() ?? string.Empty)
+                .ToList();
+            DashboardRecentActivityListBox.ItemsSource = activity.Count > 0 ? activity : new List<string> { "No activity recorded yet." };
+        }
+
+        // ---- First-time setup wizard -----------------------------------------------
+        // Every check below calls the exact same OutfitRtmSession/PS4Connection
+        // methods the main toolbar uses (ConnectPs4CoreAsync/ConnectGameCoreAsync,
+        // IsDebugActive, IsPayloadLoaderReachable) - this is not a second, simulated
+        // connection path.
+        private int wizardStepIndex;
+
+        private void UpdateWizardStepVisibility()
+        {
+            WizardStep0.IsVisible = wizardStepIndex == 0;
+            WizardStep1.IsVisible = wizardStepIndex == 1;
+            WizardStep2.IsVisible = wizardStepIndex == 2;
+            WizardStep3.IsVisible = wizardStepIndex == 3;
+            WizardStep4.IsVisible = wizardStepIndex == 4;
+            WizardStep5.IsVisible = wizardStepIndex == 5;
+
+            WizardBackButton.IsEnabled = wizardStepIndex > 0;
+            WizardSkipButton.IsVisible = wizardStepIndex < 5;
+            WizardNextButton.Content = wizardStepIndex switch
+            {
+                4 => "Finish",
+                5 => "Go to Dashboard",
+                _ => "Next",
+            };
+
+            if (wizardStepIndex == 1)
+            {
+                WizardOsLabel.Text = $"Operating system: {System.Runtime.InteropServices.RuntimeInformation.OSDescription}";
+                WizardDotnetLabel.Text = $".NET runtime: {Environment.Version}";
+            }
+            else if (wizardStepIndex == 2 && string.IsNullOrWhiteSpace(WizardIpBox.Text))
+            {
+                WizardIpBox.Text = IpTextBox.Text;
+            }
+            else if (wizardStepIndex == 4)
+            {
+                WizardCompatibilitySummaryLabel.Text = BuildWizardCompatibilitySummary();
+            }
+        }
+
+        private string BuildWizardCompatibilitySummary()
+        {
+            if (session.Compatibility == null || TitleIdLabel.Text == "Title ID: —")
+            {
+                return "Not yet connected to GTA V, so nothing to compare against a real console. Verified target either way: GTA V 1.57 (CUSA00411/CUSA00419) for Outfit Studio and Memory Inspector. Story Mode Studio and Mod Menu Creator work offline regardless of what's detected here.";
+            }
+
+            string titleId = TitleIdLabel.Text!.Replace("Title ID: ", "");
+            string patch = PatchLabel.Text!.Replace("Patch: ", "");
+            bool titleOk = session.Compatibility.IsTitleIdSupported(titleId);
+            bool patchOk = patch.Length == 0 || session.Compatibility.IsPatchSupported(patch);
+            return titleOk && patchOk
+                ? $"Detected title ID {titleId}, patch {patch} - matches this build's verified target. Outfit Studio and Memory Inspector should work."
+                : $"Detected title ID {titleId}, patch {patch} - this does NOT match this build's verified target (GTA V 1.57, CUSA00411/CUSA00419). Outfit Studio refuses to write rather than risk wrong offsets.";
+        }
+
+        private void WizardNextButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (wizardStepIndex >= 5)
+            {
+                SetupWizardOverlay.IsVisible = false;
+                ShowStudioPage(DashboardPage, DashboardNavButton);
+                return;
+            }
+            wizardStepIndex++;
+            UpdateWizardStepVisibility();
+            if (wizardStepIndex == 5)
+                CompleteFirstRunSetup();
+        }
+
+        private void WizardBackButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (wizardStepIndex > 0)
+                wizardStepIndex--;
+            UpdateWizardStepVisibility();
+        }
+
+        private void WizardSkipButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            CompleteFirstRunSetup();
+            SetupWizardOverlay.IsVisible = false;
+            ShowStudioPage(DashboardPage, DashboardNavButton);
+        }
+
+        private void CompleteFirstRunSetup()
+        {
+            if (!userPreferences.FirstRunCompleted)
+            {
+                userPreferences.MarkFirstRunCompleted();
+                userPreferencesStore.Save(userPreferences);
+            }
+        }
+
+        private void WizardTestReachabilityButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            string ip = WizardIpBox.Text?.Trim() ?? string.Empty;
+            if (ip.Length == 0)
+            {
+                WizardPs4ResultLabel.Text = "Enter a PS4 IP address first.";
+                return;
+            }
+            bool debugReachable = session.Connection.IsDebugActive(ip);
+            bool loaderReachable = session.Connection.IsPayloadLoaderReachable(ip, 9090);
+            WizardPs4ResultLabel.Text = $"ps4debug port (744): {(debugReachable ? "something is already answering" : "nothing answering")}. GoldHEN Payload Loader (port 9090): {(loaderReachable ? "reachable" : "not reachable")}.";
+        }
+
+        private async void WizardConnectPs4Button_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            string ip = WizardIpBox.Text?.Trim() ?? string.Empty;
+            if (ip.Length == 0)
+            {
+                WizardPs4ResultLabel.Text = "Enter a PS4 IP address first.";
+                return;
+            }
+            if (!System.Net.IPAddress.TryParse(ip, out _))
+            {
+                WizardPs4ResultLabel.Text = $"'{ip}' is not a valid IP address.";
+                return;
+            }
+
+            IpTextBox.Text = ip;
+            WizardConnectPs4Button.IsEnabled = false;
+            SetBusy(true);
+            try
+            {
+                (bool success, string message) = await ConnectPs4CoreAsync(ip);
+                WizardPs4ResultLabel.Text = message;
+                if (success)
+                {
+                    ConnectPs4Button.IsEnabled = false;
+                    ConnectGameButton.IsEnabled = true;
+                    DisconnectButton.IsEnabled = true;
+                    CheckRunningPayloadVersionButton.IsEnabled = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                WizardPs4ResultLabel.Text = "ERROR: " + ex.Message;
+            }
+            finally
+            {
+                WizardConnectPs4Button.IsEnabled = true;
+                SetBusy(false);
+            }
+        }
+
+        private async void WizardConnectGameButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            string ip = WizardIpBox.Text?.Trim() ?? string.Empty;
+            if (!session.Connection.IsConnected)
+            {
+                WizardGameResultLabel.Text = "Connect to the PS4 first (previous step), or skip this step.";
+                return;
+            }
+
+            WizardConnectGameButton.IsEnabled = false;
+            SetBusy(true);
+            try
+            {
+                ConnectGameResult result = await ConnectGameCoreAsync(ip);
+                WizardGameResultLabel.Text = result.Message;
+                if (!result.Success)
+                    WizardConnectGameButton.IsEnabled = true;
+                else
+                    ConnectGameButton.IsEnabled = false;
+            }
+            catch (Exception ex)
+            {
+                WizardGameResultLabel.Text = "ERROR: " + ex.Message;
+                WizardConnectGameButton.IsEnabled = true;
+            }
+            finally
+            {
+                SetBusy(false);
+            }
         }
 
         // ---- Memory Inspector ----------------------------------------------------
