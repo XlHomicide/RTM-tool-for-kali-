@@ -43,6 +43,14 @@ namespace AriseOutfitRtm.Gui
         private readonly SaveBackupManager storyModeBackupManager;
         private readonly string payloadPath;
 
+        // A ComboBox with a XAML-declared SelectedIndex fires its SelectionChanged handler
+        // synchronously while InitializeComponent() is still populating the window, before
+        // later-declared controls exist (see RefreshPresetList's own such guard, discovered
+        // first). False here (the default) until InitializeComponent() returns; every handler
+        // reachable from one of those XAML-declared selections must check it before touching
+        // any control.
+        private bool windowInitialized;
+
         private bool attached;
 
         // ---- Story Mode Studio state -------------------------------------------
@@ -72,6 +80,7 @@ namespace AriseOutfitRtm.Gui
         public MainWindow()
         {
             InitializeComponent();
+            windowInitialized = true;
 
             string baseDirectory = AppContext.BaseDirectory;
             payloadPath = Path.Combine(baseDirectory, "payload", "ps4debug.bin");
@@ -2104,6 +2113,8 @@ namespace AriseOutfitRtm.Gui
 
         private void RefreshStoryModeWeaponDisplay()
         {
+            if (!windowInitialized)
+                return;
             CharacterWeapon? weapon = SelectedStoryModeWeapon();
             if (weapon == null)
             {
@@ -2860,6 +2871,8 @@ namespace AriseOutfitRtm.Gui
 
         private void RefreshStoryModeWeaponUnlockStatus()
         {
+            if (!windowInitialized)
+                return;
             WeaponUnlock? unlock = SelectedStoryModeWeaponUnlock();
             if (unlock == null)
             {
