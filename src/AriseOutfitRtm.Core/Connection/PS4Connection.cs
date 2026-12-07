@@ -192,6 +192,33 @@ namespace AriseOutfitRtm.Core.Connection
             return false;
         }
 
+        /// <summary>
+        /// True if something is already answering on GoldHEN's FTP server port (2121 by
+        /// default) - a reachability check only, no login attempted. Used purely as a
+        /// corroborating signal: if this is reachable but <see cref="IsPayloadLoaderReachable"/>
+        /// is not, GoldHEN itself is running and the Payload Loader setting specifically is
+        /// off, rather than GoldHEN/the jailbreak not being active at all.
+        /// </summary>
+        public bool IsFtpServerReachable(string ip, int ftpPort = 2121, int timeoutMs = 500)
+        {
+            try
+            {
+                using TcpClient client = new TcpClient();
+                var result = client.BeginConnect(ip, ftpPort, null, null);
+                bool success = result.AsyncWaitHandle.WaitOne(TimeSpan.FromMilliseconds(timeoutMs));
+                if (success)
+                {
+                    client.EndConnect(result);
+                    return true;
+                }
+            }
+            catch
+            {
+                // not reachable - callers only use this as a secondary signal, not an error path
+            }
+            return false;
+        }
+
         public bool TryGetProcessInfo(int pid, out ProcessInfo processInfo)
         {
             processInfo = default;

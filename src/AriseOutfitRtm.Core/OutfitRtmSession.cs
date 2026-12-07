@@ -70,7 +70,11 @@ namespace AriseOutfitRtm.Core
                     if (!injected)
                     {
                         string detail = Connection.LastConnectionErrorDetail ?? "unknown reason";
-                        return (false, $"Could not reach GoldHEN's Payload Loader on port {payloadPort}: {detail}. Enable \"Payload Loader\" in GoldHEN's Server Settings, and confirm the IP and that GoldHEN is running.");
+                        bool ftpReachable = await Task.Run(() => Connection.IsFtpServerReachable(ip));
+                        string corroboration = ftpReachable
+                            ? " GoldHEN's FTP server IS reachable on this console, so GoldHEN itself is running - this means the \"Payload Loader\" toggle specifically is off (or unsaved) in its Server Settings, not that the jailbreak/GoldHEN is missing."
+                            : " GoldHEN's FTP server is not reachable either, so GoldHEN itself may not be running at all on this console right now - check the jailbreak/GoldHEN is actually loaded, not just the Payload Loader setting.";
+                        return (false, $"Could not reach GoldHEN's Payload Loader on port {payloadPort}: {detail}. Enable \"Payload Loader\" in GoldHEN's Server Settings, and confirm the IP and that GoldHEN is running.{corroboration}");
                     }
 
                     await Task.Delay(1200);

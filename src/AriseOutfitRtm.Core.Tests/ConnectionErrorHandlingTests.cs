@@ -171,6 +171,30 @@ namespace AriseOutfitRtm.Core.Tests
         }
 
         [Fact]
+        public void IsFtpServerReachable_ReturnsFalse_WhenNothingListens()
+        {
+            using PS4Connection connection = new PS4Connection();
+            Assert.False(connection.IsFtpServerReachable("127.0.0.1", ftpPort: 59995, timeoutMs: 200));
+        }
+
+        [Fact]
+        public void IsFtpServerReachable_ReturnsTrue_WhenSomethingListens()
+        {
+            using System.Net.Sockets.TcpListener listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            listener.Start();
+            try
+            {
+                int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+                using PS4Connection connection = new PS4Connection();
+                Assert.True(connection.IsFtpServerReachable("127.0.0.1", ftpPort: port, timeoutMs: 2000));
+            }
+            finally
+            {
+                listener.Stop();
+            }
+        }
+
+        [Fact]
         public void DownloadFtpFile_ReturnsFalse_WhenNothingListens()
         {
             using PS4Connection connection = new PS4Connection();
