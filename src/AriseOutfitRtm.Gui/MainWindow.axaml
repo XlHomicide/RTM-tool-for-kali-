@@ -150,7 +150,10 @@
             <TextBlock DockPanel.Dock="Top" Text="Recent activity" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
             <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,0,0,6"
                        Text="The real connection and payload-upload history, merged and time-sorted - not a separate, newly-invented log." />
-            <ListBox Name="DashboardRecentActivityListBox" />
+            <Border DockPanel.Dock="Bottom" BorderThickness="1" BorderBrush="#444" CornerRadius="4" Padding="8" Margin="0,6,0,0">
+              <TextBlock Name="DashboardActivityDetailTextBlock" Text="Select an entry above to see its full message." TextWrapping="Wrap" FontSize="12" />
+            </Border>
+            <ListBox Name="DashboardRecentActivityListBox" SelectionChanged="DashboardRecentActivityListBox_SelectionChanged" />
           </DockPanel>
         </Border>
       </Grid>
@@ -823,7 +826,10 @@
             <WrapPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
               <Button Name="ConnectionHistoryClearButton" Content="Clear history" Click="ConnectionHistoryClearButton_Click" Margin="0,0,6,6" />
             </WrapPanel>
-            <ListBox Name="ConnectionHistoryListBox" />
+            <Border DockPanel.Dock="Bottom" BorderThickness="1" BorderBrush="#444" CornerRadius="4" Padding="8" Margin="0,6,0,0">
+              <TextBlock Name="ConnectionHistoryDetailTextBlock" Text="Select an entry above to see its full error message." TextWrapping="Wrap" FontSize="12" />
+            </Border>
+            <ListBox Name="ConnectionHistoryListBox" SelectionChanged="ConnectionHistoryListBox_SelectionChanged" />
           </DockPanel>
           </ScrollViewer>
         </Border>

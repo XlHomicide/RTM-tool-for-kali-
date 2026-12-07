@@ -63,16 +63,22 @@ namespace AriseOutfitRtm.Core
                 bool active = await Task.Run(() => Connection.IsDebugActive(ip));
                 if (!active)
                 {
+                    if (!File.Exists(payloadPath))
+                        return (false, $"Payload file missing: \"{payloadPath}\" does not exist. Reinstall or re-publish the app so payload/ps4debug.bin is present.");
+
                     bool injected = await Task.Run(() => Connection.InjectPayload(ip, payloadPath, payloadPort));
                     if (!injected)
-                        return (false, "Could not reach GoldHEN's Payload Loader (port 9090). Enable \"Payload Loader\" in GoldHEN's Server Settings.");
+                    {
+                        string detail = Connection.LastConnectionErrorDetail ?? "unknown reason";
+                        return (false, $"Could not reach GoldHEN's Payload Loader on port {payloadPort}: {detail}. Enable \"Payload Loader\" in GoldHEN's Server Settings, and confirm the IP and that GoldHEN is running.");
+                    }
 
                     await Task.Delay(1200);
                 }
 
                 await Task.Run(() => Connection.Connect(ip));
                 if (!Connection.IsConnected)
-                    return (false, "Could not connect to ps4debug on port 744.");
+                    return (false, "Could not connect to ps4debug on port 744 after the payload was sent. The payload may be incompatible with the console's firmware, or GoldHEN may have rejected it - check the console's GoldHEN log if available.");
 
                 Connection.Notify("Arise Outfit RTM (Linux): Connected to PS4!");
                 return (true, $"Connected. Firmware: {Connection.GetConsoleFirmwareText()}");

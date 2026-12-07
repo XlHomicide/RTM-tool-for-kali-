@@ -30,6 +30,14 @@ namespace AriseOutfitRtm.Core.Tests
         }
 
         [Fact]
+        public void InjectPayload_SetsLastConnectionErrorDetail_WhenPayloadFileIsMissing()
+        {
+            using PS4Connection connection = new PS4Connection();
+            connection.InjectPayload("127.0.0.1", "/nonexistent/ps4debug.bin");
+            Assert.Contains("not found", connection.LastConnectionErrorDetail, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [Fact]
         public void InjectPayload_ReturnsFalse_WhenNothingListensOnLoaderPort()
         {
             using PS4Connection connection = new PS4Connection();
@@ -43,6 +51,54 @@ namespace AriseOutfitRtm.Core.Tests
             finally
             {
                 System.IO.File.Delete(tempPayload);
+            }
+        }
+
+        [Fact]
+        public void InjectPayload_SetsLastConnectionErrorDetail_ToConnectionRefused_WhenNothingListens()
+        {
+            using PS4Connection connection = new PS4Connection();
+            string tempPayload = System.IO.Path.GetTempFileName();
+            try
+            {
+                System.IO.File.WriteAllBytes(tempPayload, new byte[] { 0x7F, (byte)'E', (byte)'L', (byte)'F' });
+                connection.InjectPayload("127.0.0.1", tempPayload, payloadPort: 9192); // unused loopback port -> actively refused
+                Assert.Contains("refused", connection.LastConnectionErrorDetail, StringComparison.OrdinalIgnoreCase);
+            }
+            finally
+            {
+                System.IO.File.Delete(tempPayload);
+            }
+        }
+
+        [Fact]
+        public void IsDebugActive_SetsLastConnectionErrorDetail_ToConnectionRefused_WhenNothingListens()
+        {
+            using PS4Connection connection = new PS4Connection();
+            connection.IsDebugActive("127.0.0.1", timeoutMs: 200);
+            Assert.NotNull(connection.LastConnectionErrorDetail);
+        }
+
+        [Fact]
+        public void IsPayloadLoaderReachable_ClearsLastConnectionErrorDetail_OnSuccess()
+        {
+            using System.Net.Sockets.TcpListener listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            listener.Start();
+            try
+            {
+                int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+                using PS4Connection connection = new PS4Connection();
+                connection.IsDebugActive("127.0.0.1", timeoutMs: 200); // populate a failure first
+                Assert.NotNull(connection.LastConnectionErrorDetail);
+
+                bool reachable = connection.IsPayloadLoaderReachable("127.0.0.1", payloadPort: port, timeoutMs: 2000);
+
+                Assert.True(reachable);
+                Assert.Null(connection.LastConnectionErrorDetail);
+            }
+            finally
+            {
+                listener.Stop();
             }
         }
 

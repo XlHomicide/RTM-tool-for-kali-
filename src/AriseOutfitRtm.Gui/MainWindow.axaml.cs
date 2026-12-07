@@ -2558,6 +2558,21 @@ namespace AriseOutfitRtm.Gui
             Log("Console Manager: cleared connection history.");
         }
 
+        // Expandable error-details panel: the ListBox's own items are truncated by
+        // its column width, but the full message was always in the log - this just
+        // surfaces it in full for whichever entry is selected, never a new field.
+        private void ConnectionHistoryListBox_SelectionChanged(object? sender, Avalonia.Controls.SelectionChangedEventArgs e)
+        {
+            ConnectionHistoryDetailTextBlock.Text = ConnectionHistoryListBox.SelectedItem as string
+                ?? "Select an entry above to see its full error message.";
+        }
+
+        private void DashboardRecentActivityListBox_SelectionChanged(object? sender, Avalonia.Controls.SelectionChangedEventArgs e)
+        {
+            DashboardActivityDetailTextBlock.Text = DashboardRecentActivityListBox.SelectedItem as string
+                ?? "Select an entry above to see its full message.";
+        }
+
         private void RefreshConsoleProfileList()
         {
             consoleProfiles = consoleProfileStore.LoadAll();

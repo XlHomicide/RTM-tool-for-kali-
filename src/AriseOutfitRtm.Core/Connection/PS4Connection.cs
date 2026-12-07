@@ -19,6 +19,29 @@ namespace AriseOutfitRtm.Core.Connection
 
         public bool IsConnected { get; private set; }
 
+        /// <summary>
+        /// The real reason the most recent <see cref="IsDebugActive"/>,
+        /// <see cref="IsPayloadLoaderReachable"/> or <see cref="InjectPayload"/> call
+        /// failed - e.g. "Connection refused", "Connection timed out", "No route to
+        /// host" - as reported by the socket itself, not a guess. Null after a call
+        /// that succeeded, or before any of them have run.
+        /// </summary>
+        public string? LastConnectionErrorDetail { get; private set; }
+
+        private static string DescribeSocketFailure(Exception ex, int timeoutMs) =>
+            ex switch
+            {
+                SocketException se when se.SocketErrorCode == SocketError.ConnectionRefused =>
+                    "connection refused (nothing is listening on that port)",
+                SocketException se when se.SocketErrorCode == SocketError.HostUnreachable
+                    || se.SocketErrorCode == SocketError.NetworkUnreachable =>
+                    "host unreachable (check the IP address and that you're on the same network)",
+                SocketException se when se.SocketErrorCode == SocketError.TimedOut =>
+                    $"connection timed out after {timeoutMs} ms",
+                SocketException se => se.SocketErrorCode.ToString(),
+                _ => ex.Message,
+            };
+
         /// <summary>True if something is already answering on the ps4debug command port.</summary>
         public bool IsDebugActive(string ip, int timeoutMs = 500)
         {
@@ -30,12 +53,15 @@ namespace AriseOutfitRtm.Core.Connection
                 if (success)
                 {
                     client.EndConnect(result);
+                    LastConnectionErrorDetail = null;
                     return true;
                 }
+                LastConnectionErrorDetail = $"connection timed out after {timeoutMs} ms";
             }
-            catch
+            catch (Exception ex)
             {
                 // treated as "not active" - caller will fall back to injecting the payload
+                LastConnectionErrorDetail = DescribeSocketFailure(ex, timeoutMs);
             }
             return false;
         }
@@ -51,7 +77,10 @@ namespace AriseOutfitRtm.Core.Connection
             try
             {
                 if (!File.Exists(payloadPath))
+                {
+                    LastConnectionErrorDetail = $"payload file not found at \"{payloadPath}\"";
                     return false;
+                }
 
                 byte[] data = File.ReadAllBytes(payloadPath);
 
@@ -61,10 +90,12 @@ namespace AriseOutfitRtm.Core.Connection
                 sock.Connect(ip, payloadPort);
                 sock.Send(data);
                 sock.Close();
+                LastConnectionErrorDetail = null;
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                LastConnectionErrorDetail = DescribeSocketFailure(ex, 3000);
                 return false;
             }
         }
@@ -148,12 +179,15 @@ namespace AriseOutfitRtm.Core.Connection
                 if (success)
                 {
                     client.EndConnect(result);
+                    LastConnectionErrorDetail = null;
                     return true;
                 }
+                LastConnectionErrorDetail = $"connection timed out after {timeoutMs} ms";
             }
-            catch
+            catch (Exception ex)
             {
                 // treated as "not reachable"
+                LastConnectionErrorDetail = DescribeSocketFailure(ex, timeoutMs);
             }
             return false;
         }
