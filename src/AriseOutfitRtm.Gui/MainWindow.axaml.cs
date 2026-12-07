@@ -12,6 +12,8 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using AriseOutfitRtm.Core;
+using AriseOutfitRtm.Core.Common;
+using AriseOutfitRtm.Core.Connection;
 using AriseOutfitRtm.Core.MemoryInspector;
 using AriseOutfitRtm.Core.Outfits;
 using AriseOutfitRtm.Core.Ps4Debug;
@@ -69,6 +71,19 @@ namespace AriseOutfitRtm.Gui
         private SnapshotCompareMode lastDiffMode;
 
         private List<PointerHop>? lastPointerChain;
+
+        // ---- Console Manager / Payload Centre state -----------------------------
+        private readonly ConsoleProfileStore consoleProfileStore;
+        private readonly JsonLogStore<ConnectionHistoryEntry> connectionHistoryLog;
+        private readonly PayloadBackupManager payloadBackupManager;
+        private readonly JsonLogStore<PayloadUploadLogEntry> payloadUploadLog;
+        private readonly string payloadDirectory;
+
+        private IReadOnlyList<ConsoleProfile> consoleProfiles = new List<ConsoleProfile>();
+        private IReadOnlyList<PayloadInfo> payloadLibrary = new List<PayloadInfo>();
+        private IReadOnlyList<PayloadBackupInfo> payloadBackups = new List<PayloadBackupInfo>();
+        private IReadOnlyList<FtpEntry> ftpListing = new List<FtpEntry>();
+        private string? selectedPayloadFileNameForBackups;
 
         private sealed class MemoryResultRow
         {
@@ -151,6 +166,15 @@ namespace AriseOutfitRtm.Gui
                 "arise-outfit-rtm", "memory-watchlist");
             watchlistStore = new WatchlistStore(watchlistDirectory);
 
+            string appDataRoot = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.Create),
+                "arise-outfit-rtm");
+            consoleProfileStore = new ConsoleProfileStore(Path.Combine(appDataRoot, "console-profiles"));
+            connectionHistoryLog = new JsonLogStore<ConnectionHistoryEntry>(Path.Combine(appDataRoot, "connection-history.json"));
+            payloadBackupManager = new PayloadBackupManager(Path.Combine(appDataRoot, "payload-backups"));
+            payloadUploadLog = new JsonLogStore<PayloadUploadLogEntry>(Path.Combine(appDataRoot, "payload-upload-history.json"));
+            payloadDirectory = Path.Combine(baseDirectory, "payload");
+
             BuildComponentRows();
             ReapplyComponentSearch();
             RefreshPresetList();
@@ -158,6 +182,10 @@ namespace AriseOutfitRtm.Gui
             RefreshStoryModeBackupList();
             RefreshMemoryAddressBookList();
             RefreshWatchlistList();
+            RefreshConsoleProfileList();
+            RefreshConnectionHistoryList();
+            RefreshPayloadLibraryList();
+            RefreshPayloadUploadHistoryList();
             MemoryScanModeCombo_SelectionChanged(null, null!); // XAML SelectedIndex="0" skipped this during InitializeComponent; run it now
             StoryModeBlockerLabel.Text = SaveContentInspector.Inspect(new SaveFileInfo()).BlockerReason;
             UpdatePreview(recordHistory: false);
@@ -225,12 +253,22 @@ namespace AriseOutfitRtm.Gui
             {
                 (bool success, string message) = await session.ConnectToPs4Async(ip, payloadPath);
                 Log(message);
+                LogConnectionHistory(ip, "PS4 connect", success, message);
+                payloadUploadLog.Append(new PayloadUploadLogEntry
+                {
+                    Ip = ip,
+                    PayloadFileName = Path.GetFileName(payloadPath),
+                    Success = success,
+                    Message = message,
+                });
+                RefreshPayloadUploadHistoryList();
                 if (success)
                 {
                     SetStatus("Connected to PS4 - now connect to GTA V", Brushes.LightGreen);
                     FirmwareLabel.Text = $"FW: {session.Connection.GetConsoleFirmwareText()}";
                     ConnectGameButton.IsEnabled = true;
                     DisconnectButton.IsEnabled = true;
+                    CheckRunningPayloadVersionButton.IsEnabled = true;
                     AppSettings.SaveLastIp(ip);
                 }
                 else
@@ -265,6 +303,7 @@ namespace AriseOutfitRtm.Gui
                     PatchLabel.Text = $"Patch: {result.Patch}";
 
                 Log(result.Message);
+                LogConnectionHistory(ip, "GTA V connect", result.Success, result.Message);
                 if (result.Success)
                 {
                     SetStatus($"GTA V found (PID {result.Pid})", Brushes.LightGreen);
@@ -293,6 +332,7 @@ namespace AriseOutfitRtm.Gui
 
         private void DisconnectButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
+            string disconnectIp = IpTextBox.Text?.Trim() ?? string.Empty;
             session.Disconnect();
             attached = false;
             SetOutfitControlsEnabled(false);
@@ -300,6 +340,8 @@ namespace AriseOutfitRtm.Gui
             ConnectPs4Button.IsEnabled = true;
             ConnectGameButton.IsEnabled = false;
             DisconnectButton.IsEnabled = false;
+            CheckRunningPayloadVersionButton.IsEnabled = false;
+            RunningPayloadVersionLabel.Text = "Not queried.";
             SlotListBox.ItemsSource = null;
             NameBox.Text = string.Empty;
             FirmwareLabel.Text = "FW: —";
@@ -307,6 +349,8 @@ namespace AriseOutfitRtm.Gui
             PatchLabel.Text = "Patch: —";
             SetStatus("Disconnected", Brushes.Gray);
             Log("Disconnected.");
+            if (disconnectIp.Length > 0)
+                LogConnectionHistory(disconnectIp, "Disconnect", true, "Disconnected by user.");
         }
 
         /// <summary>
@@ -1437,17 +1481,25 @@ namespace AriseOutfitRtm.Gui
 
         private void MemoryInspectorNavButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ShowStudioPage(MemoryInspectorPage, MemoryInspectorNavButton);
 
+        private void ConsoleManagerNavButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ShowStudioPage(ConsoleManagerPage, ConsoleManagerNavButton);
+
+        private void PayloadCentreNavButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ShowStudioPage(PayloadCentrePage, PayloadCentreNavButton);
+
         private void ShowStudioPage(Control page, ToggleButton navButton)
         {
             OutfitStudioPage.IsVisible = ReferenceEquals(page, OutfitStudioPage);
             VehicleStudioPage.IsVisible = ReferenceEquals(page, VehicleStudioPage);
             StoryModeStudioPage.IsVisible = ReferenceEquals(page, StoryModeStudioPage);
             MemoryInspectorPage.IsVisible = ReferenceEquals(page, MemoryInspectorPage);
+            ConsoleManagerPage.IsVisible = ReferenceEquals(page, ConsoleManagerPage);
+            PayloadCentrePage.IsVisible = ReferenceEquals(page, PayloadCentrePage);
 
             OutfitStudioNavButton.IsChecked = ReferenceEquals(navButton, OutfitStudioNavButton);
             VehicleStudioNavButton.IsChecked = ReferenceEquals(navButton, VehicleStudioNavButton);
             StoryModeStudioNavButton.IsChecked = ReferenceEquals(navButton, StoryModeStudioNavButton);
             MemoryInspectorNavButton.IsChecked = ReferenceEquals(navButton, MemoryInspectorNavButton);
+            ConsoleManagerNavButton.IsChecked = ReferenceEquals(navButton, ConsoleManagerNavButton);
+            PayloadCentreNavButton.IsChecked = ReferenceEquals(navButton, PayloadCentreNavButton);
         }
 
         // ---- Memory Inspector ----------------------------------------------------
@@ -2166,6 +2218,321 @@ namespace AriseOutfitRtm.Gui
             {
                 Log("Memory Inspector: watchlist import error: " + ex.Message);
             }
+        }
+
+        // ---- Console Manager ------------------------------------------------------
+        // Saved console shortcuts and local connection diagnostics only - a saved
+        // profile or a past history entry is never treated as proof a console is
+        // reachable right now.
+
+        private void LogConnectionHistory(string ip, string step, bool success, string message)
+        {
+            connectionHistoryLog.Append(new ConnectionHistoryEntry { Ip = ip, Step = step, Success = success, Message = message });
+            RefreshConnectionHistoryList();
+        }
+
+        private void RefreshConnectionHistoryList()
+        {
+            List<ConnectionHistoryEntry> entries = connectionHistoryLog.LoadAll();
+            entries.Reverse();
+            ConnectionHistoryListBox.ItemsSource = entries.Select(e => e.ToString()).ToList();
+        }
+
+        private void ConnectionHistoryClearButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            connectionHistoryLog.Clear();
+            RefreshConnectionHistoryList();
+            Log("Console Manager: cleared connection history.");
+        }
+
+        private void RefreshConsoleProfileList()
+        {
+            consoleProfiles = consoleProfileStore.LoadAll();
+            ConsoleProfileListBox.ItemsSource = consoleProfiles.Select(p => $"{p.Label} — {p.Ip}").ToList();
+        }
+
+        private void ConsoleProfileSaveButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            string label = (ConsoleProfileLabelBox.Text ?? string.Empty).Trim();
+            string ip = (ConsoleProfileIpBox.Text ?? string.Empty).Trim();
+            if (label.Length == 0 || ip.Length == 0)
+            {
+                Log("Console Manager: enter both a label and an IP before saving a profile.");
+                return;
+            }
+
+            consoleProfileStore.Save(new ConsoleProfile { Label = label, Ip = ip });
+            RefreshConsoleProfileList();
+            Log($"Console Manager: saved profile '{label}' ({ip}).");
+        }
+
+        private void ConsoleProfileListBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            if (!windowInitialized)
+                return;
+            bool hasSelection = ConsoleProfileListBox.SelectedIndex >= 0;
+            ConsoleProfileUseButton.IsEnabled = hasSelection;
+            ConsoleProfileDeleteButton.IsEnabled = hasSelection;
+        }
+
+        private void ConsoleProfileUseButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            int index = ConsoleProfileListBox.SelectedIndex;
+            if (index < 0 || index >= consoleProfiles.Count)
+                return;
+            IpTextBox.Text = consoleProfiles[index].Ip;
+            Log($"Console Manager: using IP from profile '{consoleProfiles[index].Label}'.");
+        }
+
+        private void ConsoleProfileDeleteButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            int index = ConsoleProfileListBox.SelectedIndex;
+            if (index < 0 || index >= consoleProfiles.Count)
+                return;
+            string label = consoleProfiles[index].Label;
+            consoleProfileStore.Delete(label);
+            RefreshConsoleProfileList();
+            Log($"Console Manager: deleted profile '{label}'.");
+        }
+
+        private void CheckPs4debugReachableButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            string ip = IpTextBox.Text?.Trim() ?? string.Empty;
+            if (ip.Length == 0)
+            {
+                Log("Console Manager: enter a PS4 IP first.");
+                return;
+            }
+            bool reachable = session.Connection.IsDebugActive(ip);
+            ConsoleDiagnosticsResultLabel.Text = reachable
+                ? $"ps4debug command port (744) at {ip}: something is already answering (payload likely already loaded)."
+                : $"ps4debug command port (744) at {ip}: nothing answering.";
+        }
+
+        private void CheckPayloadLoaderReachableButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            string ip = IpTextBox.Text?.Trim() ?? string.Empty;
+            if (ip.Length == 0)
+            {
+                Log("Console Manager: enter a PS4 IP first.");
+                return;
+            }
+            int port = (int)(PayloadLoaderPortBox.Value ?? 9090);
+            bool reachable = session.Connection.IsPayloadLoaderReachable(ip, port);
+            ConsoleDiagnosticsResultLabel.Text = reachable
+                ? $"GoldHEN Payload Loader (port {port}) at {ip}: reachable."
+                : $"GoldHEN Payload Loader (port {port}) at {ip}: not reachable - check it's enabled in GoldHEN's Server Settings.";
+        }
+
+        private void CheckRunningPayloadVersionButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            string? version = session.Connection.GetRunningPayloadVersion();
+            RunningPayloadVersionLabel.Text = version ?? "Could not query (not connected, or the running payload didn't answer CMD_VERSION).";
+        }
+
+        private async void FtpListButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            string ip = IpTextBox.Text?.Trim() ?? string.Empty;
+            if (ip.Length == 0)
+            {
+                Log("Console Manager: enter a PS4 IP first.");
+                return;
+            }
+            string path = string.IsNullOrWhiteSpace(FtpPathBox.Text) ? "/" : FtpPathBox.Text!.Trim();
+            int port = (int)(FtpPortBox.Value ?? 2121);
+
+            FtpListButton.IsEnabled = false;
+            try
+            {
+                List<FtpEntry>? entries = await Task.Run(() => session.Connection.ListFtpDirectory(ip, path, port));
+                if (entries == null)
+                {
+                    Log($"Console Manager: FTP listing of '{path}' failed (no FTP server answered on {ip}:{port}).");
+                    ftpListing = new List<FtpEntry>();
+                }
+                else
+                {
+                    ftpListing = entries;
+                    Log($"Console Manager: listed {entries.Count} entr{(entries.Count == 1 ? "y" : "ies")} at '{path}'.");
+                }
+                FtpListingListBox.ItemsSource = ftpListing
+                    .Select(f => f.IsDirectory ? $"[DIR] {f.Name}" : $"{f.Name}  ({f.SizeBytes} bytes, {f.RawDate})")
+                    .ToList();
+            }
+            finally
+            {
+                FtpListButton.IsEnabled = true;
+            }
+        }
+
+        private void FtpListingListBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            if (!windowInitialized)
+                return;
+            int index = FtpListingListBox.SelectedIndex;
+            FtpDownloadButton.IsEnabled = index >= 0 && index < ftpListing.Count && !ftpListing[index].IsDirectory;
+        }
+
+        private async void FtpDownloadButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            int index = FtpListingListBox.SelectedIndex;
+            if (index < 0 || index >= ftpListing.Count || ftpListing[index].IsDirectory)
+                return;
+
+            string ip = IpTextBox.Text?.Trim() ?? string.Empty;
+            string remoteDir = string.IsNullOrWhiteSpace(FtpPathBox.Text) ? "/" : FtpPathBox.Text!.Trim();
+            string remotePath = remoteDir.TrimEnd('/') + "/" + ftpListing[index].Name;
+            int port = (int)(FtpPortBox.Value ?? 2121);
+
+            IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Download FTP file",
+                SuggestedFileName = ftpListing[index].Name,
+            });
+            if (file == null)
+                return;
+
+            string? localPath = file.TryGetLocalPath();
+            if (localPath == null)
+            {
+                Log("Console Manager: download requires a local file path.");
+                return;
+            }
+
+            bool ok = await Task.Run(() => session.Connection.DownloadFtpFile(ip, remotePath, localPath, port));
+            Log(ok ? $"Console Manager: downloaded '{remotePath}' to {file.Name}." : $"Console Manager: download of '{remotePath}' failed.");
+        }
+
+        // ---- Payload Centre --------------------------------------------------------
+        // payload/ps4debug.bin is the one real payload this project has (see
+        // PS4Connection/PS4DBG). This is unrelated to Story Mode's "Payload Manager:
+        // validate" button, which is about a save file's own encrypted content.
+
+        private void RefreshPayloadLibraryList()
+        {
+            payloadLibrary = PayloadLibrary.Scan(payloadDirectory);
+            PayloadLibraryListBox.ItemsSource = payloadLibrary.Select(p => $"{p.FileName} ({p.SizeBytes} bytes)").ToList();
+        }
+
+        private void PayloadLibraryRefreshButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            RefreshPayloadLibraryList();
+            Log($"Payload Centre: refreshed library, {payloadLibrary.Count} payload(s) found.");
+        }
+
+        private void PayloadLibraryListBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            if (!windowInitialized)
+                return;
+
+            int index = PayloadLibraryListBox.SelectedIndex;
+            bool hasSelection = index >= 0 && index < payloadLibrary.Count;
+            PayloadBackupNowButton.IsEnabled = hasSelection;
+
+            if (!hasSelection)
+            {
+                PayloadDetailsBox.Text = "Select a payload above.";
+                RefreshPayloadBackupList(null);
+                return;
+            }
+
+            PayloadInfo info = payloadLibrary[index];
+            PayloadDetailsBox.Text =
+                $"File: {info.FileName}\n" +
+                $"Path: {info.FullPath}\n" +
+                $"Size: {info.SizeBytes} bytes\n" +
+                $"Last modified (UTC): {info.LastModifiedUtc:yyyy-MM-dd HH:mm:ss}\n" +
+                $"SHA-256: {info.Sha256}\n\n" +
+                $"{info.Description}";
+            RefreshPayloadBackupList(info.FileName);
+        }
+
+        private void RefreshPayloadBackupList(string? payloadFileName)
+        {
+            selectedPayloadFileNameForBackups = payloadFileName;
+            payloadBackups = payloadFileName == null
+                ? new List<PayloadBackupInfo>()
+                : payloadBackupManager.ListBackups().Where(b => b.OriginalFileName == payloadFileName).ToList();
+            PayloadBackupListBox.ItemsSource = payloadBackups
+                .Select(b => $"{b.CreatedUtc:yyyy-MM-dd HH:mm:ss} UTC — {Path.GetFileName(b.BackupPath)}")
+                .ToList();
+        }
+
+        private void PayloadBackupListBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            if (!windowInitialized)
+                return;
+            PayloadRestoreButton.IsEnabled = PayloadBackupListBox.SelectedIndex >= 0;
+        }
+
+        private void PayloadBackupNowButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            int index = PayloadLibraryListBox.SelectedIndex;
+            if (index < 0 || index >= payloadLibrary.Count)
+                return;
+
+            try
+            {
+                PayloadBackupInfo backup = payloadBackupManager.CreateBackup(payloadLibrary[index].FullPath);
+                RefreshPayloadBackupList(payloadLibrary[index].FileName);
+                Log($"Payload Centre: backed up '{payloadLibrary[index].FileName}' to {Path.GetFileName(backup.BackupPath)}.");
+            }
+            catch (Exception ex)
+            {
+                Log("Payload Centre: backup failed: " + ex.Message);
+            }
+        }
+
+        private void PayloadRestoreButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            int backupIndex = PayloadBackupListBox.SelectedIndex;
+            int libraryIndex = PayloadLibraryListBox.SelectedIndex;
+            if (backupIndex < 0 || backupIndex >= payloadBackups.Count || libraryIndex < 0 || libraryIndex >= payloadLibrary.Count)
+                return;
+
+            try
+            {
+                payloadBackupManager.Restore(payloadBackups[backupIndex].BackupPath, payloadLibrary[libraryIndex].FullPath, overwrite: true);
+                RefreshPayloadLibraryList();
+                Log($"Payload Centre: restored '{Path.GetFileName(payloadBackups[backupIndex].BackupPath)}' over {payloadLibrary[libraryIndex].FileName}.");
+            }
+            catch (Exception ex)
+            {
+                Log("Payload Centre: restore failed: " + ex.Message);
+            }
+        }
+
+        private void PayloadCheckStatusButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            string ip = IpTextBox.Text?.Trim() ?? string.Empty;
+            bool available = File.Exists(payloadPath);
+            StringBuilder sb = new();
+            sb.AppendLine($"Available locally: {(available ? "yes" : "no")} ({payloadPath})");
+
+            if (ip.Length == 0)
+            {
+                sb.AppendLine("Loaded on console: not checked (enter a PS4 IP above).");
+            }
+            else
+            {
+                bool loaded = session.Connection.IsDebugActive(ip);
+                sb.AppendLine($"Loaded on console ({ip}): {(loaded ? "yes - ps4debug command port is answering" : "no - nothing answering on port 744")}");
+            }
+            PayloadStatusLabel.Text = sb.ToString();
+        }
+
+        private void RefreshPayloadUploadHistoryList()
+        {
+            List<PayloadUploadLogEntry> entries = payloadUploadLog.LoadAll();
+            entries.Reverse();
+            PayloadUploadHistoryListBox.ItemsSource = entries.Select(e => e.ToString()).ToList();
+        }
+
+        private void PayloadUploadHistoryClearButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            payloadUploadLog.Clear();
+            RefreshPayloadUploadHistoryList();
+            Log("Payload Centre: cleared upload history.");
         }
 
         // ---- Vehicle Studio (local notes only - see VehicleNoteStore) ----------

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -117,6 +118,46 @@ namespace AriseOutfitRtm.Core.Connection
             return $"{major}.{minor:00}";
         }
 
+        /// <summary>CMD_VERSION: the running ps4debug payload's own version string, as it reports itself - not a file property.</summary>
+        public string? GetRunningPayloadVersion()
+        {
+            if (!IsConnected || ps4 == null)
+                return null;
+            try
+            {
+                return ps4.GetConsoleDebugVersion();
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// True if something is already answering on GoldHEN's Payload Loader port (9090),
+        /// without sending it anything - a reachability check only, distinct from
+        /// <see cref="InjectPayload"/> which actually sends the payload.
+        /// </summary>
+        public bool IsPayloadLoaderReachable(string ip, int payloadPort = 9090, int timeoutMs = 500)
+        {
+            try
+            {
+                using TcpClient client = new TcpClient();
+                var result = client.BeginConnect(ip, payloadPort, null, null);
+                bool success = result.AsyncWaitHandle.WaitOne(TimeSpan.FromMilliseconds(timeoutMs));
+                if (success)
+                {
+                    client.EndConnect(result);
+                    return true;
+                }
+            }
+            catch
+            {
+                // treated as "not reachable"
+            }
+            return false;
+        }
+
         public bool TryGetProcessInfo(int pid, out ProcessInfo processInfo)
         {
             processInfo = default;
@@ -178,7 +219,7 @@ namespace AriseOutfitRtm.Core.Connection
 
             foreach (string remotePath in candidatePaths)
             {
-                if (!TryDownloadFileFromFtp(consoleIp, remotePath, ftpPorts, out byte[]? sfoBytes))
+                if (!TryDownloadFileFromFtp(consoleIp, remotePath, ftpPorts, WebRequestMethods.Ftp.DownloadFile, out byte[]? sfoBytes))
                     continue;
 
                 if (sfoBytes != null && sfoBytes.Length > 0 && TryParseSfoAppVersion(sfoBytes, out appVersion))
@@ -188,7 +229,37 @@ namespace AriseOutfitRtm.Core.Connection
             return false;
         }
 
-        private static bool TryDownloadFileFromFtp(string consoleIp, string remotePath, int[] ftpPorts, out byte[]? data)
+        /// <summary>
+        /// Downloads any file from the console's GoldHEN FTP server to a local path - the
+        /// same mechanism <see cref="TryGetGamePatchVersionFromFtp"/> already uses for
+        /// param.sfo, generalized to an arbitrary remote path (Console Manager's FTP browser).
+        /// </summary>
+        public bool DownloadFtpFile(string consoleIp, string remotePath, string localPath, int preferredPort = 2121)
+        {
+            int[] ftpPorts = preferredPort == 21 ? new[] { 21, 2121 } : new[] { preferredPort, 2121, 21 };
+            if (!TryDownloadFileFromFtp(consoleIp, remotePath, ftpPorts, WebRequestMethods.Ftp.DownloadFile, out byte[]? data) || data == null)
+                return false;
+
+            File.WriteAllBytes(localPath, data);
+            return true;
+        }
+
+        /// <summary>
+        /// Lists a directory on the console's GoldHEN FTP server, parsed via
+        /// <see cref="FtpDirectoryListingParser"/>. Uses the standard FTP LIST command -
+        /// the same server already relied on for param.sfo reads.
+        /// </summary>
+        public List<FtpEntry>? ListFtpDirectory(string consoleIp, string remotePath, int preferredPort = 2121)
+        {
+            int[] ftpPorts = preferredPort == 21 ? new[] { 21, 2121 } : new[] { preferredPort, 2121, 21 };
+            if (!TryDownloadFileFromFtp(consoleIp, remotePath, ftpPorts, WebRequestMethods.Ftp.ListDirectoryDetails, out byte[]? data) || data == null)
+                return null;
+
+            string listing = Encoding.UTF8.GetString(data);
+            return FtpDirectoryListingParser.Parse(listing);
+        }
+
+        private static bool TryDownloadFileFromFtp(string consoleIp, string remotePath, int[] ftpPorts, string method, out byte[]? data)
         {
             data = null;
             NetworkCredential[] credentials =
@@ -211,7 +282,7 @@ namespace AriseOutfitRtm.Core.Connection
 #pragma warning disable SYSLIB0014 // FtpWebRequest is obsolete but still functional and cross-platform on .NET; GoldHEN's FTP server speaks plain legacy FTP.
                             FtpWebRequest request = (FtpWebRequest)WebRequest.Create(url);
 #pragma warning restore SYSLIB0014
-                            request.Method = WebRequestMethods.Ftp.DownloadFile;
+                            request.Method = method;
                             request.Credentials = credential;
                             request.UseBinary = true;
                             request.UsePassive = usePassive;

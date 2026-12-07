@@ -101,6 +101,42 @@ namespace AriseOutfitRtm.Core.Tests
         }
 
         [Fact]
+        public void GetRunningPayloadVersion_ReturnsNull_WhenNotConnected()
+        {
+            using PS4Connection connection = new PS4Connection();
+            Assert.Null(connection.GetRunningPayloadVersion());
+        }
+
+        [Fact]
+        public void IsPayloadLoaderReachable_ReturnsFalse_WhenNothingListens()
+        {
+            using PS4Connection connection = new PS4Connection();
+            Assert.False(connection.IsPayloadLoaderReachable("127.0.0.1", payloadPort: 59998, timeoutMs: 200));
+        }
+
+        [Fact]
+        public void DownloadFtpFile_ReturnsFalse_WhenNothingListens()
+        {
+            using PS4Connection connection = new PS4Connection();
+            string tempPath = System.IO.Path.GetTempFileName();
+            try
+            {
+                Assert.False(connection.DownloadFtpFile("127.0.0.1", "/whatever", tempPath, preferredPort: 59997));
+            }
+            finally
+            {
+                System.IO.File.Delete(tempPath);
+            }
+        }
+
+        [Fact]
+        public void ListFtpDirectory_ReturnsNull_WhenNothingListens()
+        {
+            using PS4Connection connection = new PS4Connection();
+            Assert.Null(connection.ListFtpDirectory("127.0.0.1", "/", preferredPort: 59996));
+        }
+
+        [Fact]
         public void PS4DBG_Connect_ThrowsSocketException_WhenNothingListens()
         {
             using PS4DBG ps4 = new PS4DBG("127.0.0.1");
