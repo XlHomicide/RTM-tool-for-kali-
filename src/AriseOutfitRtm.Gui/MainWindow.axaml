@@ -588,8 +588,9 @@
         </Border>
 
         <Border Grid.Column="2" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="10">
+          <ScrollViewer>
           <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Text="Read memory" Classes="sectionHeader" Margin="0,0,0,6" />
+            <TextBlock DockPanel.Dock="Top" Text="Read memory (live viewer)" Classes="sectionHeader" Margin="0,0,0,6" />
             <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
               <TextBlock Text="Address (hex):" VerticalAlignment="Center" Margin="0,0,6,6" />
               <TextBox Name="MemoryAddressBox" Width="160" Watermark="e.g. 0x22971F338" Margin="0,0,6,6" />
@@ -597,9 +598,29 @@
               <NumericUpDown Name="MemoryLengthBox" Width="130" Minimum="1" Maximum="65536" Value="256" Margin="0,0,6,6" />
               <Button Name="MemoryReadButton" Content="Read as hex" Click="MemoryReadButton_Click" IsEnabled="False" Margin="0,0,6,6" />
             </WrapPanel>
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+              <Button Name="MemoryPrevPageButton" Content="◀ Prev page" Click="MemoryPrevPageButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+              <Button Name="MemoryNextPageButton" Content="Next page ▶" Click="MemoryNextPageButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+              <CheckBox Name="MemoryAutoRefreshCheck" Content="Auto-refresh" IsEnabled="False"
+                        Checked="MemoryAutoRefreshCheck_Changed" Unchecked="MemoryAutoRefreshCheck_Changed"
+                        VerticalAlignment="Center" Margin="12,0,6,6" />
+              <TextBlock Text="every (ms):" VerticalAlignment="Center" Margin="0,0,6,6" />
+              <NumericUpDown Name="MemoryRefreshIntervalBox" Width="110" Minimum="200" Maximum="60000" Value="1000" Margin="0,0,6,6" />
+            </WrapPanel>
+            <TextBlock DockPanel.Dock="Top" Text="Changed bytes since the previous read are marked with '*' instead of a space." Foreground="Gray" FontSize="11" Margin="0,0,0,4" />
             <TextBox Name="MemoryHexView" DockPanel.Dock="Top" IsReadOnly="True" FontFamily="monospace" FontSize="11"
                      TextWrapping="NoWrap" AcceptsReturn="True" Height="150" Margin="0,0,0,10"
                      Text="No read yet." />
+
+            <TextBlock DockPanel.Dock="Top" Text="Data type converter" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
+            <TextBlock DockPanel.Dock="Top" Text="Decodes raw bytes every supported way at once - a pure conversion, no console access." Foreground="Gray" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6" />
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <TextBox Name="ConverterInputBox" Width="220" Watermark="hex bytes, e.g. 2A 00 FF 00" Margin="0,0,6,6" />
+              <Button Name="ConverterDecodeButton" Content="Decode" Click="ConverterDecodeButton_Click" Margin="0,0,6,6" />
+              <Button Name="ConverterUseLastReadButton" Content="Use first bytes of last read" Click="ConverterUseLastReadButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+            </WrapPanel>
+            <TextBox Name="ConverterOutputBox" DockPanel.Dock="Top" IsReadOnly="True" FontFamily="monospace" FontSize="11"
+                     TextWrapping="Wrap" AcceptsReturn="True" Height="110" Margin="0,0,0,10" Text="No input decoded yet." />
 
             <TextBlock DockPanel.Dock="Top" Text="Snapshots" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
             <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
@@ -608,7 +629,7 @@
             </WrapPanel>
             <ListBox Name="MemorySnapshotListBox" Height="90" DockPanel.Dock="Top" Margin="0,0,0,10" />
 
-            <TextBlock DockPanel.Dock="Top" Text="Scan / compare snapshots" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
+            <TextBlock DockPanel.Dock="Top" Text="Scan / compare snapshots (memory diff viewer)" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
             <TextBlock DockPanel.Dock="Top" Text="Finds candidate addresses only - it never claims a match is the correct GTA V variable." Foreground="Gray" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6" />
             <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
               <TextBlock Text="Mode:" VerticalAlignment="Center" Margin="0,0,6,6" />
@@ -636,22 +657,69 @@
               <TextBox Name="MemoryTargetValueBox" Width="110" Margin="0,0,6,6" />
               <Button Name="MemoryRunScanButton" Content="Run" Click="MemoryRunScanButton_Click" Margin="0,0,6,6" />
             </WrapPanel>
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <TextBlock Text="Filter results:" VerticalAlignment="Center" Margin="0,0,6,6" />
+              <TextBox Name="MemoryResultsFilterBox" Width="160" Watermark="address or value substring" TextChanged="MemoryResultsFilterBox_TextChanged" Margin="0,0,6,6" />
+              <Button Name="MemoryExportReportButton" Content="Export report..." Click="MemoryExportReportButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+            </WrapPanel>
             <ListBox Name="MemoryResultsListBox" Height="120" DockPanel.Dock="Top" SelectionChanged="MemoryResultsListBox_SelectionChanged" Margin="0,0,0,10" />
 
-            <TextBlock DockPanel.Dock="Top" Text="Investigation journal (local notes, never used to write memory)" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
+            <TextBlock DockPanel.Dock="Top" Text="Pointer investigation" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
+            <TextBlock DockPanel.Dock="Top" Text="Follows a pointer chain (reads 8 bytes as a pointer, adds the next offset, repeats). Never assumes a hop is a valid GTA V structure." Foreground="Gray" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6" />
             <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-              <TextBox Name="MemoryEntryLabelBox" Width="170" Watermark="Label" Margin="0,0,6,6" />
-              <TextBox Name="MemoryEntryNotesBox" Width="220" Watermark="Notes" Margin="0,0,6,6" />
+              <TextBlock Text="Base address:" VerticalAlignment="Center" Margin="0,0,6,6" />
+              <TextBox Name="PointerBaseAddressBox" Width="150" Watermark="0x..." Margin="0,0,6,6" />
+              <TextBlock Text="Offsets:" VerticalAlignment="Center" Margin="0,0,6,6" />
+              <TextBox Name="PointerOffsetsBox" Width="150" Watermark="0x10,-0x8,0x20" Margin="0,0,6,6" />
+              <Button Name="PointerResolveButton" Content="Resolve chain" Click="PointerResolveButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+            </WrapPanel>
+            <TextBox Name="PointerChainOutputBox" DockPanel.Dock="Top" IsReadOnly="True" FontFamily="monospace" FontSize="11"
+                     TextWrapping="Wrap" AcceptsReturn="True" Height="80" Margin="0,0,6,6" Text="No chain resolved yet." />
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+              <Button Name="PointerUseFinalAddressButton" Content="Use final address above" Click="PointerUseFinalAddressButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+              <Button Name="PointerSaveCandidateButton" Content="Save pointer candidate to journal" Click="PointerSaveCandidateButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+            </WrapPanel>
+
+            <TextBlock DockPanel.Dock="Top" Text="Memory watchlist" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
+            <TextBlock DockPanel.Dock="Top" Text="Addresses to keep an eye on, with a running value history. Separate from the journal below." Foreground="Gray" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6" />
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <TextBox Name="WatchlistLabelBox" Width="140" Watermark="Label" Margin="0,0,6,6" />
+              <TextBox Name="WatchlistCategoryBox" Width="120" Watermark="Category" Margin="0,0,6,6" />
+              <Button Name="WatchlistAddButton" Content="Add above address to watchlist" Click="WatchlistAddButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+            </WrapPanel>
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <Button Name="WatchlistRefreshAllButton" Content="Refresh all (live read)" Click="WatchlistRefreshAllButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+              <Button Name="WatchlistExportButton" Content="Export..." Click="WatchlistExportButton_Click" Margin="0,0,6,6" />
+              <Button Name="WatchlistImportButton" Content="Import..." Click="WatchlistImportButton_Click" Margin="0,0,6,6" />
+              <Button Name="WatchlistDeleteButton" Content="Delete selected" Click="WatchlistDeleteButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+            </WrapPanel>
+            <ListBox Name="WatchlistListBox" Height="110" DockPanel.Dock="Top" SelectionChanged="WatchlistListBox_SelectionChanged" Margin="0,0,0,6" />
+            <TextBox Name="WatchlistHistoryBox" DockPanel.Dock="Top" IsReadOnly="True" FontFamily="monospace" FontSize="11"
+                     TextWrapping="Wrap" AcceptsReturn="True" Height="70" Margin="0,0,0,10" Text="Select a watchlist entry to see its value history." />
+
+            <TextBlock DockPanel.Dock="Top" Text="Address database / investigation journal" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
+            <TextBlock DockPanel.Dock="Top" Text="Local notes only - never used to write memory. Only mark Verified after an effect has actually been observed in-game." Foreground="Gray" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6" />
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <TextBox Name="MemoryEntryLabelBox" Width="160" Watermark="Label" Margin="0,0,6,6" />
+              <TextBox Name="MemoryEntryDescriptionBox" Width="160" Watermark="Description" Margin="0,0,6,6" />
+              <TextBox Name="MemoryEntryRegionBox" Width="90" Watermark="Region" Margin="0,0,6,6" />
+              <TextBox Name="MemoryEntryFirmwareBox" Width="100" Watermark="Firmware" Margin="0,0,6,6" />
+            </WrapPanel>
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <TextBox Name="MemoryEntryNotesBox" Width="180" Watermark="Notes" Margin="0,0,6,6" />
+              <TextBox Name="MemoryEntryEvidenceBox" Width="180" Watermark="Evidence / testing notes" Margin="0,0,6,6" />
               <ComboBox Name="MemoryEntryConfidenceCombo" SelectedIndex="0" Width="130" Margin="0,0,6,6">
-                <ComboBoxItem Content="Unconfirmed" /><ComboBoxItem Content="Likely" /><ComboBoxItem Content="Confirmed" />
+                <ComboBoxItem Content="Unconfirmed" /><ComboBoxItem Content="Candidate" /><ComboBoxItem Content="Tested" />
+                <ComboBoxItem Content="Verified" /><ComboBoxItem Content="Incompatible" />
               </ComboBox>
               <Button Name="MemorySaveCandidateButton" Content="Save selected result to journal" Click="MemorySaveCandidateButton_Click" IsEnabled="False" Margin="0,0,6,6" />
             </WrapPanel>
             <WrapPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
               <Button Name="MemoryDeleteEntryButton" Content="Delete selected entry" Click="MemoryDeleteEntryButton_Click" IsEnabled="False" Margin="0,0,6,6" />
             </WrapPanel>
-            <ListBox Name="MemoryAddressBookListBox" SelectionChanged="MemoryAddressBookListBox_SelectionChanged" />
+            <ListBox Name="MemoryAddressBookListBox" Height="140" SelectionChanged="MemoryAddressBookListBox_SelectionChanged" />
           </DockPanel>
+          </ScrollViewer>
         </Border>
       </Grid>
     </Grid>

@@ -10,6 +10,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using AriseOutfitRtm.Core;
 using AriseOutfitRtm.Core.MemoryInspector;
 using AriseOutfitRtm.Core.Outfits;
@@ -44,16 +45,30 @@ namespace AriseOutfitRtm.Gui
         private readonly VehicleNoteStore vehicleNoteStore;
         private readonly SaveBackupManager storyModeBackupManager;
         private readonly AddressBookStore addressBookStore;
+        private readonly WatchlistStore watchlistStore;
         private readonly string payloadPath;
 
         // ---- Memory Inspector state ---------------------------------------------
         // Local to this running session only (not persisted) - the investigation
-        // journal (addressBookStore) is the only part of this that survives a
-        // restart, and it is never read back to write memory automatically.
+        // journal (addressBookStore) and watchlist (watchlistStore) are the only
+        // parts of this that survive a restart, and neither is ever read back to
+        // write memory automatically.
         private IReadOnlyList<MemoryEntry> memoryRegions = new List<MemoryEntry>();
         private readonly List<MemorySnapshot> memorySnapshots = new();
         private IReadOnlyList<MemoryResultRow> memoryResults = new List<MemoryResultRow>();
         private IReadOnlyList<AddressBookEntry> memoryAddressBook = new List<AddressBookEntry>();
+        private IReadOnlyList<WatchlistEntry> watchlist = new List<WatchlistEntry>();
+
+        private byte[]? lastMemoryReadBytes;
+        private ulong lastMemoryReadAddress;
+        private DispatcherTimer? memoryAutoRefreshTimer;
+
+        private List<MemoryScanHit>? lastScanHits;
+        private List<MemoryDiffHit>? lastDiffHits;
+        private MemoryValueType lastResultsValueType;
+        private SnapshotCompareMode lastDiffMode;
+
+        private List<PointerHop>? lastPointerChain;
 
         private sealed class MemoryResultRow
         {
@@ -131,12 +146,18 @@ namespace AriseOutfitRtm.Gui
                 "arise-outfit-rtm", "memory-address-book");
             addressBookStore = new AddressBookStore(addressBookDirectory);
 
+            string watchlistDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.Create),
+                "arise-outfit-rtm", "memory-watchlist");
+            watchlistStore = new WatchlistStore(watchlistDirectory);
+
             BuildComponentRows();
             ReapplyComponentSearch();
             RefreshPresetList();
             RefreshVehicleNoteList();
             RefreshStoryModeBackupList();
             RefreshMemoryAddressBookList();
+            RefreshWatchlistList();
             MemoryScanModeCombo_SelectionChanged(null, null!); // XAML SelectedIndex="0" skipped this during InitializeComponent; run it now
             StoryModeBlockerLabel.Text = SaveContentInspector.Inspect(new SaveFileInfo()).BlockerReason;
             UpdatePreview(recordHistory: false);
@@ -1442,13 +1463,29 @@ namespace AriseOutfitRtm.Gui
             MemoryLoadMapsButton.IsEnabled = enabled;
             MemoryReadButton.IsEnabled = enabled;
             MemoryCaptureSnapshotButton.IsEnabled = enabled;
+            MemoryPrevPageButton.IsEnabled = enabled;
+            MemoryNextPageButton.IsEnabled = enabled;
+            MemoryAutoRefreshCheck.IsEnabled = enabled;
+            PointerResolveButton.IsEnabled = enabled;
+            WatchlistAddButton.IsEnabled = enabled;
+            WatchlistRefreshAllButton.IsEnabled = enabled;
             if (!enabled)
             {
                 MemoryProcessInfoLabel.Text = "No process info loaded.";
                 MemoryMapsListBox.ItemsSource = null;
                 memoryRegions = new List<MemoryEntry>();
                 MemoryHexView.Text = "No read yet.";
+                lastMemoryReadBytes = null;
+                ConverterUseLastReadButton.IsEnabled = false;
+                MemoryAutoRefreshCheck.IsChecked = false;
+                StopMemoryAutoRefresh();
             }
+        }
+
+        private void StopMemoryAutoRefresh()
+        {
+            memoryAutoRefreshTimer?.Stop();
+            memoryAutoRefreshTimer = null;
         }
 
         private void MemoryRefreshProcessButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
@@ -1502,15 +1539,11 @@ namespace AriseOutfitRtm.Gui
             MemoryLengthBox.Value = size;
         }
 
-        private bool TryParseAddress(string text, out ulong address)
-        {
-            text = (text ?? string.Empty).Trim();
-            if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-                text = text[2..];
-            return ulong.TryParse(text, System.Globalization.NumberStyles.HexNumber, null, out address);
-        }
+        private bool TryParseAddress(string text, out ulong address) => HexAddress.TryParse(text, out address);
 
-        private void MemoryReadButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        private void MemoryReadButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => DoMemoryRead(logIt: true);
+
+        private void DoMemoryRead(bool logIt)
         {
             if (!attached || session.GamePid <= 0)
                 return;
@@ -1529,11 +1562,53 @@ namespace AriseOutfitRtm.Gui
                 return;
             }
 
-            MemoryHexView.Text = FormatHexDump(address, data);
-            Log($"Memory Inspector: read {data.Length} bytes at 0x{address:X}.");
+            HashSet<int>? changed = (lastMemoryReadBytes != null && lastMemoryReadAddress == address)
+                ? ByteDiff.ChangedOffsets(lastMemoryReadBytes, data)
+                : null;
+
+            MemoryHexView.Text = FormatHexDump(address, data, changed);
+            lastMemoryReadBytes = data;
+            lastMemoryReadAddress = address;
+            ConverterUseLastReadButton.IsEnabled = true;
+
+            if (logIt)
+            {
+                string changeNote = changed != null ? $", {changed.Count} byte(s) changed since the previous read at this address" : "";
+                Log($"Memory Inspector: read {data.Length} bytes at 0x{address:X}{changeNote}.");
+            }
         }
 
-        private static string FormatHexDump(ulong baseAddress, byte[] data)
+        private void MemoryPrevPageButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => PageMemoryAddress(forward: false);
+        private void MemoryNextPageButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => PageMemoryAddress(forward: true);
+
+        private void PageMemoryAddress(bool forward)
+        {
+            if (!TryParseAddress(MemoryAddressBox.Text ?? string.Empty, out ulong address))
+                return;
+
+            ulong length = (ulong)(MemoryLengthBox.Value ?? 256);
+            ulong newAddress = forward ? address + length : (address > length ? address - length : 0);
+            MemoryAddressBox.Text = HexAddress.Format(newAddress);
+            DoMemoryRead(logIt: true);
+        }
+
+        private void MemoryAutoRefreshCheck_Changed(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (!windowInitialized)
+                return;
+
+            StopMemoryAutoRefresh();
+            if (MemoryAutoRefreshCheck.IsChecked != true)
+                return;
+
+            int intervalMs = (int)(MemoryRefreshIntervalBox.Value ?? 1000);
+            memoryAutoRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(intervalMs) };
+            memoryAutoRefreshTimer.Tick += (_, _) => DoMemoryRead(logIt: false);
+            memoryAutoRefreshTimer.Start();
+            Log($"Memory Inspector: auto-refresh started, every {intervalMs}ms.");
+        }
+
+        private static string FormatHexDump(ulong baseAddress, byte[] data, HashSet<int>? changedOffsets = null)
         {
             StringBuilder sb = new();
             for (int row = 0; row < data.Length; row += 16)
@@ -1541,7 +1616,15 @@ namespace AriseOutfitRtm.Gui
                 int rowLen = Math.Min(16, data.Length - row);
                 sb.Append($"0x{baseAddress + (ulong)row:X8}  ");
                 for (int i = 0; i < 16; i++)
-                    sb.Append(i < rowLen ? $"{data[row + i]:X2} " : "   ");
+                {
+                    if (i >= rowLen)
+                    {
+                        sb.Append("   ");
+                        continue;
+                    }
+                    bool changed = changedOffsets != null && changedOffsets.Contains(row + i);
+                    sb.Append($"{data[row + i]:X2}{(changed ? '*' : ' ')}");
+                }
                 sb.Append(' ');
                 for (int i = 0; i < rowLen; i++)
                 {
@@ -1625,6 +1708,10 @@ namespace AriseOutfitRtm.Gui
             try
             {
                 List<MemoryResultRow> rows = new();
+                lastScanHits = null;
+                lastDiffHits = null;
+                lastResultsValueType = type;
+
                 if (modeIndex == 0) // exact value in one snapshot
                 {
                     if (!decimal.TryParse(MemoryTargetValueBox.Text, out decimal target))
@@ -1632,8 +1719,8 @@ namespace AriseOutfitRtm.Gui
                         Log("Memory Inspector: enter a numeric target value.");
                         return;
                     }
-                    rows.AddRange(MemoryScanner.FindValue(a, type, target)
-                        .Select(h => new MemoryResultRow { Address = h.Address, Value = h.Value }));
+                    lastScanHits = MemoryScanner.FindValue(a, type, target);
+                    rows.AddRange(lastScanHits.Select(h => new MemoryResultRow { Address = h.Address, Value = h.Value }));
                 }
                 else
                 {
@@ -1665,17 +1752,72 @@ namespace AriseOutfitRtm.Gui
                         target = t;
                     }
 
-                    rows.AddRange(MemoryScanner.CompareSnapshots(a, b, type, mode, target)
-                        .Select(h => new MemoryResultRow { Address = h.Address, OldValue = h.OldValue, NewValue = h.NewValue }));
+                    lastDiffHits = MemoryScanner.CompareSnapshots(a, b, type, mode, target);
+                    lastDiffMode = mode;
+                    rows.AddRange(lastDiffHits.Select(h => new MemoryResultRow { Address = h.Address, OldValue = h.OldValue, NewValue = h.NewValue }));
                 }
 
                 memoryResults = rows;
+                MemoryResultsFilterBox.Text = string.Empty;
                 MemoryResultsListBox.ItemsSource = rows.Select(r => r.ToString()).ToList();
+                MemoryExportReportButton.IsEnabled = rows.Count > 0;
                 Log($"Memory Inspector: scan found {rows.Count} candidate address(es). These are not confirmed GTA V variables.");
             }
             catch (ArgumentException ex)
             {
                 Log("Memory Inspector: " + ex.Message);
+            }
+        }
+
+        private void MemoryResultsFilterBox_TextChanged(object? sender, Avalonia.Controls.TextChangedEventArgs e)
+        {
+            if (!windowInitialized)
+                return;
+
+            string filter = MemoryResultsFilterBox.Text ?? string.Empty;
+            IEnumerable<MemoryResultRow> filtered = memoryResults;
+            if (!string.IsNullOrWhiteSpace(filter))
+            {
+                filtered = lastDiffHits != null
+                    ? MemoryReportExporter.FilterDiffHits(lastDiffHits, filter)
+                        .Select(h => new MemoryResultRow { Address = h.Address, OldValue = h.OldValue, NewValue = h.NewValue })
+                    : memoryResults.Where(r => r.ToString().Contains(filter, StringComparison.OrdinalIgnoreCase));
+            }
+            MemoryResultsListBox.ItemsSource = filtered.Select(r => r.ToString()).ToList();
+        }
+
+        private async void MemoryExportReportButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            string? report = lastDiffHits != null
+                ? MemoryReportExporter.FormatDiffReport(lastDiffHits, lastResultsValueType, lastDiffMode, "ENKISH GTA RTM - Memory Inspector diff report")
+                : lastScanHits != null
+                    ? MemoryReportExporter.FormatScanReport(lastScanHits, lastResultsValueType, "ENKISH GTA RTM - Memory Inspector scan report")
+                    : null;
+            if (report == null)
+            {
+                Log("Memory Inspector: nothing to export yet - run a scan first.");
+                return;
+            }
+
+            IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Export memory report",
+                SuggestedFileName = $"memory-report-{DateTime.Now:yyyyMMdd-HHmmss}.txt",
+                FileTypeChoices = new[] { new FilePickerFileType("Text files") { Patterns = new[] { "*.txt" } } },
+            });
+            if (file == null)
+                return;
+
+            try
+            {
+                await using Stream stream = await file.OpenWriteAsync();
+                await using StreamWriter writer = new StreamWriter(stream, Encoding.UTF8);
+                await writer.WriteAsync(report);
+                Log($"Memory Inspector: exported report to {file.Name}.");
+            }
+            catch (Exception ex)
+            {
+                Log("Memory Inspector: export error: " + ex.Message);
             }
         }
 
@@ -1709,7 +1851,11 @@ namespace AriseOutfitRtm.Gui
                 ValueType = ParseValueType(MemoryValueTypeCombo.SelectedIndex),
                 GameVersion = session.Compatibility?.GameVersion ?? OutfitRtmSession.TargetGameVersion,
                 TitleId = TitleIdLabel.Text?.Replace("Title ID: ", "") ?? string.Empty,
+                Description = (MemoryEntryDescriptionBox.Text ?? string.Empty).Trim(),
+                Region = (MemoryEntryRegionBox.Text ?? string.Empty).Trim(),
+                FirmwareCompatibility = (MemoryEntryFirmwareBox.Text ?? string.Empty).Trim(),
                 Notes = (MemoryEntryNotesBox.Text ?? string.Empty).Trim(),
+                Evidence = (MemoryEntryEvidenceBox.Text ?? string.Empty).Trim(),
                 Confidence = confidence,
             });
 
@@ -1721,7 +1867,9 @@ namespace AriseOutfitRtm.Gui
         {
             memoryAddressBook = addressBookStore.LoadAll();
             MemoryAddressBookListBox.ItemsSource = memoryAddressBook
-                .Select(a => $"{a.Label} — {a.AddressHex} ({a.ValueType}) [{a.Confidence}]")
+                .Select(a => a.IsPointerChain
+                    ? $"{a.Label} — pointer {a.BaseAddressHex}+[{a.PointerOffsets}] ({a.ValueType}) [{a.Confidence}]"
+                    : $"{a.Label} — {a.AddressHex} ({a.ValueType}) [{a.Confidence}]")
                 .ToList();
         }
 
@@ -1742,6 +1890,282 @@ namespace AriseOutfitRtm.Gui
             addressBookStore.Delete(label);
             RefreshMemoryAddressBookList();
             Log($"Memory Inspector: deleted journal entry '{label}'.");
+        }
+
+        // ---- Memory Inspector: Data type converter (pure byte decoding, no console) ----
+
+        private void ConverterDecodeButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (!DataTypeConverter.TryParseHexBytes(ConverterInputBox.Text, out byte[] bytes))
+            {
+                ConverterOutputBox.Text = "Could not parse input as hex bytes. Use e.g. '2A 00 FF 00' or '2A00FF00'.";
+                return;
+            }
+            RenderConversion(bytes);
+        }
+
+        private void ConverterUseLastReadButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (lastMemoryReadBytes == null)
+                return;
+            byte[] bytes = lastMemoryReadBytes.Take(8).ToArray();
+            ConverterInputBox.Text = string.Join(" ", bytes.Select(b => b.ToString("X2")));
+            RenderConversion(bytes);
+        }
+
+        private void RenderConversion(byte[] bytes)
+        {
+            DataTypeConversionResult r = DataTypeConverter.Convert(bytes);
+            ConverterOutputBox.Text =
+                $"Int8: {r.Int8 ?? "—"}   UInt8: {r.UInt8 ?? "—"}\n" +
+                $"Int16: {r.Int16 ?? "—"}   UInt16: {r.UInt16 ?? "—"}\n" +
+                $"Int32: {r.Int32 ?? "—"}   UInt32: {r.UInt32 ?? "—"}\n" +
+                $"Int64: {r.Int64 ?? "—"}   UInt64: {r.UInt64 ?? "—"}\n" +
+                $"Single: {r.Single ?? "—"}\n" +
+                $"Double: {r.Double ?? "—"}\n" +
+                $"Hex: {r.Hex}\n" +
+                $"ASCII: {r.Ascii}\n" +
+                $"UTF-8: {r.Utf8}";
+        }
+
+        // ---- Memory Inspector: Pointer investigation ----------------------------
+        // Reads 8 bytes as a pointer, adds the next offset, repeats - the standard
+        // pointer-chain technique, built only on the already-verified ReadMemory
+        // primitive. Never asserts a hop is a real GTA V structure.
+
+        private void PointerResolveButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (!attached || session.GamePid <= 0)
+                return;
+
+            if (!TryParseAddress(PointerBaseAddressBox.Text ?? string.Empty, out ulong baseAddress))
+            {
+                PointerChainOutputBox.Text = "Invalid base address.";
+                return;
+            }
+            if (!PointerChainResolver.TryParseOffsets(PointerOffsetsBox.Text, out List<long> offsets))
+            {
+                PointerChainOutputBox.Text = "Invalid offsets. Use comma-separated signed hex/decimal, e.g. 0x10,-0x8,0x20.";
+                return;
+            }
+
+            List<PointerHop> hops = PointerChainResolver.Resolve(baseAddress, offsets,
+                (addr, len) => session.Connection.ReadMemory(session.GamePid, addr, len));
+
+            lastPointerChain = hops;
+            PointerUseFinalAddressButton.IsEnabled = hops.Count > 0;
+            PointerSaveCandidateButton.IsEnabled = hops.Count > 0;
+
+            if (hops.Count == 0)
+            {
+                PointerChainOutputBox.Text = offsets.Count == 0
+                    ? "No offsets given - nothing to resolve."
+                    : "Chain stopped immediately: could not read memory at the base address.";
+                return;
+            }
+
+            StringBuilder sb = new();
+            for (int i = 0; i < hops.Count; i++)
+            {
+                PointerHop hop = hops[i];
+                sb.AppendLine($"Hop {i + 1}: [0x{hop.Address:X}] = 0x{hop.PointerValue:X}  + {hop.OffsetApplied:+0;-0} -> 0x{hop.NextAddress:X}");
+            }
+            bool complete = hops.Count == offsets.Count;
+            sb.Append(complete
+                ? $"Final address: 0x{hops[^1].NextAddress:X}"
+                : $"Chain stopped early at hop {hops.Count} of {offsets.Count} (read failed) - last reached address: 0x{hops[^1].NextAddress:X}");
+            PointerChainOutputBox.Text = sb.ToString();
+            Log($"Memory Inspector: resolved pointer chain, {hops.Count} of {offsets.Count} hop(s) completed.");
+        }
+
+        private void PointerUseFinalAddressButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (lastPointerChain == null || lastPointerChain.Count == 0)
+                return;
+            MemoryAddressBox.Text = HexAddress.Format(lastPointerChain[^1].NextAddress);
+        }
+
+        private void PointerSaveCandidateButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (lastPointerChain == null || lastPointerChain.Count == 0)
+                return;
+
+            string label = (MemoryEntryLabelBox.Text ?? string.Empty).Trim();
+            if (label.Length == 0)
+            {
+                Log("Memory Inspector: give the pointer candidate a label before saving.");
+                return;
+            }
+
+            AddressConfidence confidence = (AddressConfidence)Math.Max(0, MemoryEntryConfidenceCombo.SelectedIndex);
+            addressBookStore.Save(new AddressBookEntry
+            {
+                Label = label,
+                BaseAddressHex = PointerBaseAddressBox.Text ?? string.Empty,
+                PointerOffsets = PointerOffsetsBox.Text ?? string.Empty,
+                AddressHex = HexAddress.Format(lastPointerChain[^1].NextAddress),
+                ValueType = ParseValueType(MemoryValueTypeCombo.SelectedIndex),
+                GameVersion = session.Compatibility?.GameVersion ?? OutfitRtmSession.TargetGameVersion,
+                TitleId = TitleIdLabel.Text?.Replace("Title ID: ", "") ?? string.Empty,
+                Description = (MemoryEntryDescriptionBox.Text ?? string.Empty).Trim(),
+                Region = (MemoryEntryRegionBox.Text ?? string.Empty).Trim(),
+                FirmwareCompatibility = (MemoryEntryFirmwareBox.Text ?? string.Empty).Trim(),
+                Notes = (MemoryEntryNotesBox.Text ?? string.Empty).Trim(),
+                Evidence = (MemoryEntryEvidenceBox.Text ?? string.Empty).Trim(),
+                Confidence = confidence,
+            });
+
+            RefreshMemoryAddressBookList();
+            Log($"Memory Inspector: saved pointer candidate '{label}' to the investigation journal as {confidence}.");
+        }
+
+        // ---- Memory Inspector: Watchlist (live-polled addresses with history) ---
+
+        private void WatchlistAddButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (!TryParseAddress(MemoryAddressBox.Text ?? string.Empty, out ulong address))
+            {
+                Log("Memory Inspector: enter a valid address before adding to the watchlist.");
+                return;
+            }
+
+            string label = (WatchlistLabelBox.Text ?? string.Empty).Trim();
+            if (label.Length == 0)
+                label = $"watch {HexAddress.Format(address)}";
+            string category = (WatchlistCategoryBox.Text ?? string.Empty).Trim();
+            if (category.Length == 0)
+                category = "Uncategorized";
+
+            watchlistStore.Save(new WatchlistEntry
+            {
+                Label = label,
+                AddressHex = HexAddress.Format(address),
+                ValueType = ParseValueType(MemoryValueTypeCombo.SelectedIndex),
+                Category = category,
+            });
+
+            RefreshWatchlistList();
+            Log($"Memory Inspector: added '{label}' (0x{address:X}) to the watchlist.");
+        }
+
+        private void RefreshWatchlistList()
+        {
+            watchlist = watchlistStore.LoadAll();
+            WatchlistListBox.ItemsSource = watchlist
+                .Select(w => $"[{w.Category}] {w.Label} — {w.AddressHex} ({w.ValueType}) = {(w.History.Count > 0 ? w.History[^1].Value.ToString() : "—")}")
+                .ToList();
+        }
+
+        private void WatchlistRefreshAllButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (!attached || session.GamePid <= 0)
+                return;
+
+            int updated = 0;
+            foreach (WatchlistEntry entry in watchlist)
+            {
+                if (!entry.TryGetAddress(out ulong address))
+                    continue;
+                int size = MemoryValueCodec.SizeOf(entry.ValueType);
+                byte[]? data = session.Connection.ReadMemory(session.GamePid, address, size);
+                if (data == null || !MemoryValueCodec.TryRead(data, 0, entry.ValueType, out decimal value))
+                    continue;
+
+                entry.AddSample(value);
+                watchlistStore.Save(entry);
+                updated++;
+            }
+
+            RefreshWatchlistList();
+            Log($"Memory Inspector: refreshed {updated} of {watchlist.Count} watchlist entr{(watchlist.Count == 1 ? "y" : "ies")}.");
+        }
+
+        private void WatchlistListBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            if (!windowInitialized)
+                return;
+
+            int index = WatchlistListBox.SelectedIndex;
+            WatchlistDeleteButton.IsEnabled = index >= 0;
+            if (index < 0 || index >= watchlist.Count)
+            {
+                WatchlistHistoryBox.Text = "Select a watchlist entry to see its value history.";
+                return;
+            }
+
+            WatchlistEntry entry = watchlist[index];
+            WatchlistHistoryBox.Text = entry.History.Count == 0
+                ? "No samples recorded yet - use 'Refresh all' while connected."
+                : string.Join("\n", entry.History.Select(s => $"{s.CapturedUtc:HH:mm:ss}  {s.Value}"));
+        }
+
+        private void WatchlistDeleteButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            int index = WatchlistListBox.SelectedIndex;
+            if (index < 0 || index >= watchlist.Count)
+                return;
+
+            string label = watchlist[index].Label;
+            watchlistStore.Delete(label);
+            RefreshWatchlistList();
+            Log($"Memory Inspector: deleted watchlist entry '{label}'.");
+        }
+
+        private async void WatchlistExportButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Export watchlist",
+                SuggestedFileName = $"watchlist-{DateTime.Now:yyyyMMdd-HHmmss}.json",
+                FileTypeChoices = new[] { new FilePickerFileType("JSON files") { Patterns = new[] { "*.json" } } },
+            });
+            if (file == null)
+                return;
+
+            try
+            {
+                string? localPath = file.TryGetLocalPath();
+                if (localPath == null)
+                {
+                    Log("Memory Inspector: export requires a local file path.");
+                    return;
+                }
+                watchlistStore.ExportTo(localPath);
+                Log($"Memory Inspector: exported watchlist to {file.Name}.");
+            }
+            catch (Exception ex)
+            {
+                Log("Memory Inspector: watchlist export error: " + ex.Message);
+            }
+        }
+
+        private async void WatchlistImportButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            IReadOnlyList<IStorageFile> files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Import watchlist",
+                AllowMultiple = false,
+                FileTypeFilter = new[] { new FilePickerFileType("JSON files") { Patterns = new[] { "*.json" } } },
+            });
+            if (files.Count == 0)
+                return;
+
+            try
+            {
+                string? localPath = files[0].TryGetLocalPath();
+                if (localPath == null)
+                {
+                    Log("Memory Inspector: import requires a local file path.");
+                    return;
+                }
+                int count = watchlistStore.ImportFrom(localPath);
+                RefreshWatchlistList();
+                Log($"Memory Inspector: imported {count} watchlist entr{(count == 1 ? "y" : "ies")}.");
+            }
+            catch (Exception ex)
+            {
+                Log("Memory Inspector: watchlist import error: " + ex.Message);
+            }
         }
 
         // ---- Vehicle Studio (local notes only - see VehicleNoteStore) ----------

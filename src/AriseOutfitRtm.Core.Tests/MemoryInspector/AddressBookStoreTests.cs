@@ -92,6 +92,39 @@ namespace AriseOutfitRtm.Core.Tests.MemoryInspector
             Assert.Single(store.ListEntryNames());
         }
 
+        [Fact]
+        public void NewEntry_DefaultsToGtaVAndUnconfirmed()
+        {
+            AddressBookEntry entry = new();
+            Assert.Equal("Grand Theft Auto V", entry.GameTitle);
+            Assert.Equal(AddressConfidence.Unconfirmed, entry.Confidence);
+            Assert.False(entry.IsPointerChain);
+        }
+
+        [Fact]
+        public void Save_ThenLoad_RoundTripsPointerChainAndNewFields()
+        {
+            store.Save(new AddressBookEntry
+            {
+                Label = "Pointer candidate",
+                BaseAddressHex = "0x12345678",
+                PointerOffsets = "0x10,-0x8",
+                Region = "EU",
+                FirmwareCompatibility = "9.00",
+                Evidence = "Value dropped to 0 after respawn",
+                Confidence = AddressConfidence.Tested,
+            });
+
+            AddressBookEntry loaded = store.Load("Pointer candidate");
+
+            Assert.True(loaded.IsPointerChain);
+            Assert.Equal("0x10,-0x8", loaded.PointerOffsets);
+            Assert.Equal("EU", loaded.Region);
+            Assert.Equal("9.00", loaded.FirmwareCompatibility);
+            Assert.Equal("Value dropped to 0 after respawn", loaded.Evidence);
+            Assert.Equal(AddressConfidence.Tested, loaded.Confidence);
+        }
+
         [Theory]
         [InlineData("0x22971F338", true, 0x22971F338UL)]
         [InlineData("22971F338", true, 0x22971F338UL)]
