@@ -114,6 +114,15 @@ namespace AriseOutfitRtm.Core.ModMenu
                 ConfirmPrompt = original.ConfirmPrompt,
                 BoundFeatureActionId = original.BoundFeatureActionId,
                 BoundActionScriptId = original.BoundActionScriptId,
+                BoundCustomFunctionId = original.BoundCustomFunctionId,
+                TimerSeconds = original.TimerSeconds,
+                Prefix = original.Prefix,
+                Suffix = original.Suffix,
+                DecimalPlaces = original.DecimalPlaces,
+                AllowManualEntry = original.AllowManualEntry,
+                AllowControllerAdjustment = original.AllowControllerAdjustment,
+                Persistent = original.Persistent,
+                ResetOnExit = original.ResetOnExit,
                 // Submenu options are not cloned with a shared child menu - duplicating a submenu
                 // link without its own menu would create two options pointing at one structure.
                 SubmenuId = null,
@@ -148,6 +157,79 @@ namespace AriseOutfitRtm.Core.ModMenu
         public static void Touch(ModMenuProject project)
         {
             project.ModifiedUtc = DateTime.UtcNow;
+        }
+
+        // ---- Custom functions (Feature Builder, section 5/8) ----
+
+        public static CustomFunctionDefinition AddCustomFunction(ModMenuProject project, string name)
+        {
+            var function = new CustomFunctionDefinition { Name = name };
+            project.CustomFunctions.Add(function);
+            Touch(project);
+            return function;
+        }
+
+        public static bool RemoveCustomFunction(ModMenuProject project, string functionId)
+        {
+            CustomFunctionDefinition? function = project.CustomFunctions.FirstOrDefault(f => f.Id == functionId);
+            if (function == null)
+                return false;
+
+            project.CustomFunctions.Remove(function);
+            Touch(project);
+            return true;
+        }
+
+        public static CustomFunctionDefinition DuplicateCustomFunction(ModMenuProject project, string functionId)
+        {
+            CustomFunctionDefinition original = project.CustomFunctions.FirstOrDefault(f => f.Id == functionId)
+                ?? throw new InvalidOperationException($"Function '{functionId}' not found.");
+
+            var clone = new CustomFunctionDefinition
+            {
+                Name = original.Name + " (copy)",
+                Description = original.Description,
+                Parameters = original.Parameters.Select(p => new FunctionParameterDefinition { Name = p.Name, Type = p.Type, DefaultValue = p.DefaultValue }).ToList(),
+                ReturnType = original.ReturnType,
+                DependencyIds = new System.Collections.Generic.List<string>(original.DependencyIds),
+                BackendFeatureId = original.BackendFeatureId,
+                Documentation = original.Documentation,
+            };
+            project.CustomFunctions.Add(clone);
+            Touch(project);
+            return clone;
+        }
+
+        // ---- Themes (section 10) ----
+
+        public static void ApplyTheme(ModMenuProject project, MenuTheme theme)
+        {
+            project.Appearance.BackgroundColorHex = theme.BackgroundColorHex;
+            project.Appearance.TextColorHex = theme.TextColorHex;
+            project.Appearance.HighlightColorHex = theme.HighlightColorHex;
+            project.Appearance.SelectedTextColorHex = theme.SelectedTextColorHex;
+            project.Appearance.HeaderColorHex = theme.HeaderColorHex;
+            project.Appearance.FooterColorHex = theme.FooterColorHex;
+            project.Appearance.BorderColorHex = theme.BorderColorHex;
+            Touch(project);
+        }
+
+        public static MenuTheme SaveAppearanceAsTheme(ModMenuProject project, string themeName)
+        {
+            var theme = new MenuTheme
+            {
+                Name = themeName,
+                BackgroundColorHex = project.Appearance.BackgroundColorHex,
+                TextColorHex = project.Appearance.TextColorHex,
+                HighlightColorHex = project.Appearance.HighlightColorHex,
+                SelectedTextColorHex = project.Appearance.SelectedTextColorHex,
+                HeaderColorHex = project.Appearance.HeaderColorHex,
+                FooterColorHex = project.Appearance.FooterColorHex,
+                BorderColorHex = project.Appearance.BorderColorHex,
+            };
+            project.SavedThemes.Add(theme);
+            Touch(project);
+            return theme;
         }
     }
 }

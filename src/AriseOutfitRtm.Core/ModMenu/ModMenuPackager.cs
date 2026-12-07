@@ -30,9 +30,33 @@ namespace AriseOutfitRtm.Core.ModMenu
             Directory.CreateDirectory(outputDirectory);
             string json = JsonSerializer.Serialize(project, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(Path.Combine(outputDirectory, "project.json"), json);
-            File.WriteAllText(Path.Combine(outputDirectory, "README.txt"), ReadmeText);
+            File.WriteAllText(Path.Combine(outputDirectory, "README.txt"), ReadmeText + BuildCompatibilitySection(project));
 
             return (true, issues);
+        }
+
+        private static string BuildCompatibilitySection(ModMenuProject project)
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.Append("\r\nTARGET\r\n");
+            sb.Append($"  Game: {project.TargetGame}\r\n");
+            sb.Append($"  Platform: {project.Platform}\r\n");
+            sb.Append($"  Game version: {project.GameVersion}\r\n");
+            sb.Append($"  Scripting environment: {project.ScriptingEnvironment}\r\n");
+
+            sb.Append("\r\nCOMPATIBILITY FINDINGS\r\n");
+            foreach (CompatibilityFinding finding in CompatibilityManager.Evaluate(project))
+                sb.Append($"  [{finding.Severity}] {finding.Message}\r\n");
+
+            sb.Append("\r\nCONTROLLER MAPPING (documentation only - not a live input binding)\r\n");
+            sb.Append($"  Open menu: {project.Controller.OpenMenu}\r\n");
+            sb.Append($"  Close menu: {project.Controller.CloseMenu}\r\n");
+            sb.Append($"  Navigate up/down/left/right: {project.Controller.NavigateUp} / {project.Controller.NavigateDown} / {project.Controller.NavigateLeft} / {project.Controller.NavigateRight}\r\n");
+            sb.Append($"  Select / Back: {project.Controller.Select} / {project.Controller.Back}\r\n");
+            sb.Append($"  Previous/Next page: {project.Controller.PreviousPage} / {project.Controller.NextPage}\r\n");
+            sb.Append($"  Increase/Decrease value: {project.Controller.IncreaseValue} / {project.Controller.DecreaseValue}\r\n");
+
+            return sb.ToString();
         }
     }
 }

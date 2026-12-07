@@ -115,6 +115,13 @@ namespace AriseOutfitRtm.Gui
             public override string ToString() => Display;
         }
 
+        private sealed class ModMenuFunctionComboItem
+        {
+            public string? Id;
+            public string Display = string.Empty;
+            public override string ToString() => Display;
+        }
+
         private sealed class MemoryResultRow
         {
             public ulong Address;
@@ -225,6 +232,7 @@ namespace AriseOutfitRtm.Gui
                 .ToList();
             ModMenuFeatureCategoryFilterCombo.ItemsSource = new List<string> { "All" }.Concat(Enum.GetNames<FeatureCategory>()).ToList();
             ModMenuFeatureCategoryFilterCombo.SelectedIndex = 0;
+            RefreshModMenuThemeLists();
             MemoryScanModeCombo_SelectionChanged(null, null!); // XAML SelectedIndex="0" skipped this during InitializeComponent; run it now
             StoryModeBlockerLabel.Text = SaveContentInspector.Inspect(new SaveFileInfo()).BlockerReason;
             UpdatePreview(recordHistory: false);
@@ -2685,8 +2693,11 @@ namespace AriseOutfitRtm.Gui
                 ModMenuProjectNotesBox.Text = string.Empty;
                 RefreshModMenuMenuCombo();
                 RefreshModMenuActionScriptList();
+                RefreshModMenuFunctionList();
                 RefreshModMenuOptionBindingCombos();
                 RefreshModMenuBuildHistoryList();
+                RefreshModMenuThemeLists();
+                LoadModMenuControllerFields();
                 ModMenuValidationResultsBox.Text = "Not validated yet.";
                 ModMenuPreviewPanel.Children.Clear();
                 return;
@@ -2698,8 +2709,11 @@ namespace AriseOutfitRtm.Gui
 
             RefreshModMenuMenuCombo();
             RefreshModMenuActionScriptList();
+            RefreshModMenuFunctionList();
             RefreshModMenuOptionBindingCombos();
             RefreshModMenuBuildHistoryList();
+            RefreshModMenuThemeLists();
+            LoadModMenuControllerFields();
             LoadModMenuAppearanceFields();
             ModMenuValidationResultsBox.Text = "Not validated yet.";
         }
@@ -2899,6 +2913,17 @@ namespace AriseOutfitRtm.Gui
             ModMenuSubmenuTargetLabel.Text = option.SubmenuId != null
                 ? ModMenuProjectEditor.FindMenu(modMenuCurrentProject!, option.SubmenuId)?.Title ?? "(missing)"
                 : "(none)";
+            ModMenuManualMinBox.Value = (decimal)option.MinFloat;
+            ModMenuManualMaxBox.Value = (decimal)option.MaxFloat;
+            ModMenuManualDefaultBox.Value = (decimal)option.DefaultFloat;
+            ModMenuTimerSecondsBox.Value = (decimal)option.TimerSeconds;
+            ModMenuOptionPrefixBox.Text = option.Prefix;
+            ModMenuOptionSuffixBox.Text = option.Suffix;
+            ModMenuOptionDecimalPlacesBox.Value = option.DecimalPlaces;
+            ModMenuOptionAllowManualEntryCheck.IsChecked = option.AllowManualEntry;
+            ModMenuOptionAllowControllerAdjustCheck.IsChecked = option.AllowControllerAdjustment;
+            ModMenuOptionPersistentCheck.IsChecked = option.Persistent;
+            ModMenuOptionResetOnExitCheck.IsChecked = option.ResetOnExit;
 
             UpdateModMenuTypeFieldVisibility(option.Type);
 
@@ -2907,6 +2932,8 @@ namespace AriseOutfitRtm.Gui
                 .FirstOrDefault(i => i.Id == option.BoundFeatureActionId);
             ModMenuOptionActionScriptBindingCombo.SelectedItem = (ModMenuOptionActionScriptBindingCombo.ItemsSource as List<ModMenuScriptComboItem>)?
                 .FirstOrDefault(i => i.Id == option.BoundActionScriptId);
+            ModMenuOptionCustomFunctionCombo.SelectedItem = (ModMenuOptionCustomFunctionCombo.ItemsSource as List<ModMenuFunctionComboItem>)?
+                .FirstOrDefault(i => i.Id == option.BoundCustomFunctionId);
         }
 
         private void UpdateModMenuTypeFieldVisibility(MenuOptionType type)
@@ -2914,9 +2941,12 @@ namespace AriseOutfitRtm.Gui
             ModMenuToggleFieldsPanel.IsVisible = type == MenuOptionType.Toggle;
             ModMenuIntFieldsPanel.IsVisible = type == MenuOptionType.IntSlider;
             ModMenuFloatFieldsPanel.IsVisible = type == MenuOptionType.FloatSlider;
-            ModMenuListFieldsPanel.IsVisible = type == MenuOptionType.List;
+            ModMenuListFieldsPanel.IsVisible = type == MenuOptionType.List || type == MenuOptionType.MultiSelect;
             ModMenuConfirmFieldsPanel.IsVisible = type == MenuOptionType.Confirm;
             ModMenuSubmenuFieldsPanel.IsVisible = type == MenuOptionType.Submenu;
+            ModMenuManualNumberFieldsPanel.IsVisible = type == MenuOptionType.ManualNumberInput;
+            ModMenuTimerFieldsPanel.IsVisible = type == MenuOptionType.Timer;
+            ModMenuCustomFunctionFieldsPanel.IsVisible = type == MenuOptionType.CustomFunctionCall;
         }
 
         private void ModMenuOptionTypeComboBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -3025,11 +3055,23 @@ namespace AriseOutfitRtm.Gui
                 .ToList();
             option.DefaultListIndex = (int)(ModMenuListDefaultIndexBox.Value ?? 0);
             option.ConfirmPrompt = ModMenuConfirmPromptBox.Text ?? string.Empty;
+            option.MinFloat = option.Type == MenuOptionType.ManualNumberInput ? (float)(ModMenuManualMinBox.Value ?? 0) : option.MinFloat;
+            option.MaxFloat = option.Type == MenuOptionType.ManualNumberInput ? (float)(ModMenuManualMaxBox.Value ?? 1) : option.MaxFloat;
+            option.DefaultFloat = option.Type == MenuOptionType.ManualNumberInput ? (float)(ModMenuManualDefaultBox.Value ?? 0) : option.DefaultFloat;
+            option.TimerSeconds = (double)(ModMenuTimerSecondsBox.Value ?? 1);
+            option.Prefix = ModMenuOptionPrefixBox.Text ?? string.Empty;
+            option.Suffix = ModMenuOptionSuffixBox.Text ?? string.Empty;
+            option.DecimalPlaces = (int)(ModMenuOptionDecimalPlacesBox.Value ?? 0);
+            option.AllowManualEntry = ModMenuOptionAllowManualEntryCheck.IsChecked ?? true;
+            option.AllowControllerAdjustment = ModMenuOptionAllowControllerAdjustCheck.IsChecked ?? true;
+            option.Persistent = ModMenuOptionPersistentCheck.IsChecked ?? true;
+            option.ResetOnExit = ModMenuOptionResetOnExitCheck.IsChecked ?? false;
 
             option.BoundFeatureActionId = (ModMenuOptionFeatureBindingCombo.SelectedItem as ModMenuFeatureComboItem)?.Id;
             option.BoundActionScriptId = option.BoundFeatureActionId != null
                 ? null
                 : (ModMenuOptionActionScriptBindingCombo.SelectedItem as ModMenuScriptComboItem)?.Id;
+            option.BoundCustomFunctionId = (ModMenuOptionCustomFunctionCombo.SelectedItem as ModMenuFunctionComboItem)?.Id;
 
             ModMenuProjectEditor.Touch(modMenuCurrentProject);
 
@@ -3050,6 +3092,11 @@ namespace AriseOutfitRtm.Gui
             if (modMenuCurrentProject != null)
                 scriptItems.AddRange(modMenuCurrentProject.ActionScripts.Select(s => new ModMenuScriptComboItem { Id = s.Id, Display = s.Name }));
             ModMenuOptionActionScriptBindingCombo.ItemsSource = scriptItems;
+
+            var functionItems = new List<ModMenuFunctionComboItem> { new() { Id = null, Display = "(none)" } };
+            if (modMenuCurrentProject != null)
+                functionItems.AddRange(modMenuCurrentProject.CustomFunctions.Select(f => new ModMenuFunctionComboItem { Id = f.Id, Display = f.Name }));
+            ModMenuOptionCustomFunctionCombo.ItemsSource = functionItems;
         }
 
         // ---- appearance / preview ----
@@ -3458,6 +3505,256 @@ namespace AriseOutfitRtm.Gui
             int selectedIndex = ModMenuOptionsListBox.SelectedIndex;
             RefreshModMenuOptionsList();
             ModMenuOptionsListBox.SelectedIndex = selectedIndex;
+        }
+
+        // ---- custom functions (Feature Builder) ----
+
+        private CustomFunctionDefinition? SelectedModMenuFunction()
+            => modMenuCurrentProject != null && ModMenuFunctionListBox.SelectedIndex >= 0 && ModMenuFunctionListBox.SelectedIndex < modMenuCurrentProject.CustomFunctions.Count
+                ? modMenuCurrentProject.CustomFunctions[ModMenuFunctionListBox.SelectedIndex]
+                : null;
+
+        private void RefreshModMenuFunctionList()
+        {
+            ModMenuFunctionListBox.ItemsSource = modMenuCurrentProject?.CustomFunctions
+                .Select(f => f.BackendFeatureId != null ? $"{f.Name} (connected)" : $"{f.Name} (placeholder)")
+                .ToList() ?? new List<string>();
+        }
+
+        private void ModMenuNewFunctionButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (modMenuCurrentProject == null)
+                return;
+
+            string name = (ModMenuNewFunctionNameBox.Text ?? string.Empty).Trim();
+            if (name.Length == 0)
+            {
+                Log("Mod Menu Creator: enter a function name first.");
+                return;
+            }
+
+            CustomFunctionDefinition function = ModMenuProjectEditor.AddCustomFunction(modMenuCurrentProject, name);
+            ModMenuNewFunctionNameBox.Text = string.Empty;
+            RefreshModMenuFunctionList();
+            RefreshModMenuOptionBindingCombos();
+            ModMenuFunctionListBox.SelectedIndex = modMenuCurrentProject.CustomFunctions.IndexOf(function);
+            Log($"Mod Menu Creator: created function '{name}'.");
+        }
+
+        private void ModMenuDuplicateFunctionButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            CustomFunctionDefinition? function = SelectedModMenuFunction();
+            if (function == null || modMenuCurrentProject == null)
+                return;
+
+            CustomFunctionDefinition clone = ModMenuProjectEditor.DuplicateCustomFunction(modMenuCurrentProject, function.Id);
+            RefreshModMenuFunctionList();
+            RefreshModMenuOptionBindingCombos();
+            ModMenuFunctionListBox.SelectedIndex = modMenuCurrentProject.CustomFunctions.IndexOf(clone);
+        }
+
+        private void ModMenuDeleteFunctionButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            CustomFunctionDefinition? function = SelectedModMenuFunction();
+            if (function == null || modMenuCurrentProject == null)
+                return;
+
+            ModMenuProjectEditor.RemoveCustomFunction(modMenuCurrentProject, function.Id);
+            RefreshModMenuFunctionList();
+            RefreshModMenuOptionBindingCombos();
+            Log("Mod Menu Creator: deleted function.");
+        }
+
+        private void ModMenuFunctionListBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            if (!windowInitialized)
+                return;
+
+            CustomFunctionDefinition? function = SelectedModMenuFunction();
+            bool hasSelection = function != null;
+            ModMenuDuplicateFunctionButton.IsEnabled = hasSelection;
+            ModMenuDeleteFunctionButton.IsEnabled = hasSelection;
+            ModMenuFunctionEditorPanel.IsVisible = hasSelection;
+            ModMenuNoFunctionLabel.IsVisible = !hasSelection;
+
+            var backendItems = new List<ModMenuFeatureComboItem> { new() { Id = null, Display = "(none - placeholder)" } };
+            backendItems.AddRange(FeatureLibrary.All.Where(f => f.Status == FeatureStatus.Verified).Select(f => new ModMenuFeatureComboItem { Id = f.Id, Display = f.Label }));
+            ModMenuFunctionBackendCombo.ItemsSource = backendItems;
+
+            if (function == null)
+                return;
+
+            ModMenuFunctionNameBox.Text = function.Name;
+            ModMenuFunctionDescriptionBox.Text = function.Description;
+            ModMenuFunctionParametersBox.Text = string.Join('\n', function.Parameters.Select(p => $"{p.Name}:{p.Type}={p.DefaultValue}"));
+            ModMenuFunctionReturnTypeBox.Text = function.ReturnType;
+            ModMenuFunctionDocumentationBox.Text = function.Documentation;
+            ModMenuFunctionBackendCombo.SelectedItem = backendItems.FirstOrDefault(i => i.Id == function.BackendFeatureId) ?? backendItems[0];
+        }
+
+        private static List<FunctionParameterDefinition> ParseModMenuFunctionParameterLines(string? text)
+        {
+            var result = new List<FunctionParameterDefinition>();
+            if (string.IsNullOrWhiteSpace(text))
+                return result;
+
+            foreach (string rawLine in text.Split('\n'))
+            {
+                string line = rawLine.Trim();
+                if (line.Length == 0)
+                    continue;
+
+                string name = line;
+                string type = "string";
+                string defaultValue = string.Empty;
+
+                int eq = line.IndexOf('=');
+                if (eq >= 0)
+                {
+                    defaultValue = line[(eq + 1)..].Trim();
+                    name = line[..eq].Trim();
+                }
+                int colon = name.IndexOf(':');
+                if (colon >= 0)
+                {
+                    type = name[(colon + 1)..].Trim();
+                    name = name[..colon].Trim();
+                }
+
+                if (name.Length > 0)
+                    result.Add(new FunctionParameterDefinition { Name = name, Type = type, DefaultValue = defaultValue });
+            }
+            return result;
+        }
+
+        private void ModMenuApplyFunctionButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            CustomFunctionDefinition? function = SelectedModMenuFunction();
+            if (function == null || modMenuCurrentProject == null)
+                return;
+
+            function.Name = ModMenuFunctionNameBox.Text ?? function.Name;
+            function.Description = ModMenuFunctionDescriptionBox.Text ?? string.Empty;
+            function.Parameters = ParseModMenuFunctionParameterLines(ModMenuFunctionParametersBox.Text);
+            function.ReturnType = ModMenuFunctionReturnTypeBox.Text ?? "void";
+            function.Documentation = ModMenuFunctionDocumentationBox.Text ?? string.Empty;
+            function.BackendFeatureId = (ModMenuFunctionBackendCombo.SelectedItem as ModMenuFeatureComboItem)?.Id;
+
+            ModMenuProjectEditor.Touch(modMenuCurrentProject);
+            int selectedIndex = ModMenuFunctionListBox.SelectedIndex;
+            RefreshModMenuFunctionList();
+            RefreshModMenuOptionBindingCombos();
+            ModMenuFunctionListBox.SelectedIndex = selectedIndex;
+            Log($"Mod Menu Creator: applied changes to function '{function.Name}'.");
+        }
+
+        // ---- controller mapping (project documentation only - no live input binding) ----
+
+        private void LoadModMenuControllerFields()
+        {
+            if (modMenuCurrentProject == null)
+                return;
+
+            ControllerMapping c = modMenuCurrentProject.Controller;
+            ModMenuCtrlOpenBox.Text = c.OpenMenu;
+            ModMenuCtrlCloseBox.Text = c.CloseMenu;
+            ModMenuCtrlUpBox.Text = c.NavigateUp;
+            ModMenuCtrlDownBox.Text = c.NavigateDown;
+            ModMenuCtrlLeftBox.Text = c.NavigateLeft;
+            ModMenuCtrlRightBox.Text = c.NavigateRight;
+            ModMenuCtrlSelectBox.Text = c.Select;
+            ModMenuCtrlBackBox.Text = c.Back;
+            ModMenuCtrlPrevPageBox.Text = c.PreviousPage;
+            ModMenuCtrlNextPageBox.Text = c.NextPage;
+            ModMenuCtrlIncreaseBox.Text = c.IncreaseValue;
+            ModMenuCtrlDecreaseBox.Text = c.DecreaseValue;
+        }
+
+        private void ModMenuApplyControllerButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (modMenuCurrentProject == null)
+                return;
+
+            ControllerMapping c = modMenuCurrentProject.Controller;
+            c.OpenMenu = ModMenuCtrlOpenBox.Text ?? "Not set";
+            c.CloseMenu = ModMenuCtrlCloseBox.Text ?? "Not set";
+            c.NavigateUp = ModMenuCtrlUpBox.Text ?? "Not set";
+            c.NavigateDown = ModMenuCtrlDownBox.Text ?? "Not set";
+            c.NavigateLeft = ModMenuCtrlLeftBox.Text ?? "Not set";
+            c.NavigateRight = ModMenuCtrlRightBox.Text ?? "Not set";
+            c.Select = ModMenuCtrlSelectBox.Text ?? "Not set";
+            c.Back = ModMenuCtrlBackBox.Text ?? "Not set";
+            c.PreviousPage = ModMenuCtrlPrevPageBox.Text ?? "Not set";
+            c.NextPage = ModMenuCtrlNextPageBox.Text ?? "Not set";
+            c.IncreaseValue = ModMenuCtrlIncreaseBox.Text ?? "Not set";
+            c.DecreaseValue = ModMenuCtrlDecreaseBox.Text ?? "Not set";
+
+            ModMenuProjectEditor.Touch(modMenuCurrentProject);
+            Log("Mod Menu Creator: applied controller mapping (documentation only - not a live input binding).");
+        }
+
+        // ---- themes ----
+
+        private void RefreshModMenuThemeLists()
+        {
+            ModMenuPresetThemeListBox.ItemsSource = ThemePresets.Defaults.Select(t => t.Name).ToList();
+            ModMenuSavedThemeListBox.ItemsSource = modMenuCurrentProject?.SavedThemes.Select(t => t.Name).ToList() ?? new List<string>();
+        }
+
+        private void ModMenuPresetThemeListBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            if (!windowInitialized)
+                return;
+            ModMenuApplyPresetThemeButton.IsEnabled = ModMenuPresetThemeListBox.SelectedIndex >= 0 && modMenuCurrentProject != null;
+        }
+
+        private void ModMenuApplyPresetThemeButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            int index = ModMenuPresetThemeListBox.SelectedIndex;
+            if (modMenuCurrentProject == null || index < 0 || index >= ThemePresets.Defaults.Count)
+                return;
+
+            MenuTheme theme = ThemePresets.Defaults[index];
+            ModMenuProjectEditor.ApplyTheme(modMenuCurrentProject, theme);
+            LoadModMenuAppearanceFields();
+            Log($"Mod Menu Creator: applied preset theme '{theme.Name}'.");
+        }
+
+        private void ModMenuSavedThemeListBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            if (!windowInitialized)
+                return;
+            ModMenuApplySavedThemeButton.IsEnabled = ModMenuSavedThemeListBox.SelectedIndex >= 0 && modMenuCurrentProject != null;
+        }
+
+        private void ModMenuApplySavedThemeButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            int index = ModMenuSavedThemeListBox.SelectedIndex;
+            if (modMenuCurrentProject == null || index < 0 || index >= modMenuCurrentProject.SavedThemes.Count)
+                return;
+
+            MenuTheme theme = modMenuCurrentProject.SavedThemes[index];
+            ModMenuProjectEditor.ApplyTheme(modMenuCurrentProject, theme);
+            LoadModMenuAppearanceFields();
+            Log($"Mod Menu Creator: applied saved theme '{theme.Name}'.");
+        }
+
+        private void ModMenuSaveThemeButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (modMenuCurrentProject == null)
+                return;
+
+            string name = (ModMenuNewThemeNameBox.Text ?? string.Empty).Trim();
+            if (name.Length == 0)
+            {
+                Log("Mod Menu Creator: enter a theme name first.");
+                return;
+            }
+
+            ModMenuProjectEditor.SaveAppearanceAsTheme(modMenuCurrentProject, name);
+            ModMenuNewThemeNameBox.Text = string.Empty;
+            RefreshModMenuThemeLists();
+            Log($"Mod Menu Creator: saved current appearance as theme '{name}'.");
         }
 
         // ---- build & validate ----

@@ -851,6 +851,8 @@
             <TextBlock DockPanel.Dock="Top" Text="Mod Menu Creator" Classes="sectionHeader" Margin="0,0,0,6" />
             <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,0,0,8"
                        Text="Designs a Story Mode mod-menu project: its menu tree, appearance, and which of this app's own already-verified offline-save/outfit actions each option runs. There is no verified CSC/PRX/SPRX format or PS4 homebrew SDK available here, so nothing built in this tab is a PS4-native file - see Build &amp; Validate for exactly what 'build' produces." />
+            <TextBlock DockPanel.Dock="Top" Name="ModMenuTargetInfoLabel" TextWrapping="Wrap" Foreground="#C8102E" FontSize="11" FontWeight="Bold" Margin="0,0,0,8"
+                       Text="Target: Grand Theft Auto V (CUSA00411) · PS4 · v1.57 · ENKISH Action Script only" />
 
             <TextBlock DockPanel.Dock="Top" Text="Projects" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
             <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
@@ -893,6 +895,12 @@
 
         <Border Grid.Column="2" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="10">
           <TabControl>
+            <TabControl.Styles>
+              <Style Selector="TabItem">
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="Padding" Value="8,6" />
+              </Style>
+            </TabControl.Styles>
             <TabItem Header="Option editor">
               <ScrollViewer>
                 <DockPanel Margin="4">
@@ -952,10 +960,51 @@
                       <TextBlock Name="ModMenuSubmenuTargetLabel" FontWeight="Bold" />
                     </StackPanel>
 
+                    <StackPanel Name="ModMenuManualNumberFieldsPanel" IsVisible="False" Spacing="4">
+                      <WrapPanel>
+                        <TextBlock Text="Min:" VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <NumericUpDown Name="ModMenuManualMinBox" Width="110" FormatString="0.00" Increment="0.1" Margin="0,0,10,4" />
+                        <TextBlock Text="Max:" VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <NumericUpDown Name="ModMenuManualMaxBox" Width="110" FormatString="0.00" Increment="0.1" Margin="0,0,10,4" />
+                        <TextBlock Text="Default:" VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <NumericUpDown Name="ModMenuManualDefaultBox" Width="110" FormatString="0.00" Increment="0.1" Margin="0,0,0,4" />
+                      </WrapPanel>
+                    </StackPanel>
+
+                    <StackPanel Name="ModMenuTimerFieldsPanel" IsVisible="False" Spacing="4">
+                      <TextBlock Text="Duration (seconds)" FontSize="11" Foreground="Gray" />
+                      <NumericUpDown Name="ModMenuTimerSecondsBox" Width="140" HorizontalAlignment="Left" Minimum="0.1" FormatString="0.0" Increment="0.5" />
+                    </StackPanel>
+
+                    <StackPanel Name="ModMenuCustomFunctionFieldsPanel" IsVisible="False" Spacing="4">
+                      <TextBlock Text="Calls custom function" FontSize="11" Foreground="Gray" />
+                      <ComboBox Name="ModMenuOptionCustomFunctionCombo" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+
                     <TextBlock Text="Bound feature action (verified features only)" FontSize="11" Foreground="Gray" Margin="0,6,0,0" />
                     <ComboBox Name="ModMenuOptionFeatureBindingCombo" HorizontalAlignment="Stretch" />
                     <TextBlock Text="Bound action script" FontSize="11" Foreground="Gray" Margin="0,6,0,0" />
                     <ComboBox Name="ModMenuOptionActionScriptBindingCombo" HorizontalAlignment="Stretch" />
+
+                    <TextBlock Text="Numeric display &amp; behaviour (preview/documentation only)" Classes="sectionHeader" FontSize="12" Margin="0,10,0,0" />
+                    <WrapPanel>
+                      <StackPanel Margin="0,0,10,4">
+                        <TextBlock Text="Prefix" FontSize="11" Foreground="Gray" />
+                        <TextBox Name="ModMenuOptionPrefixBox" Width="90" />
+                      </StackPanel>
+                      <StackPanel Margin="0,0,10,4">
+                        <TextBlock Text="Suffix" FontSize="11" Foreground="Gray" />
+                        <TextBox Name="ModMenuOptionSuffixBox" Width="90" />
+                      </StackPanel>
+                      <StackPanel Margin="0,0,0,4">
+                        <TextBlock Text="Decimal places" FontSize="11" Foreground="Gray" />
+                        <NumericUpDown Name="ModMenuOptionDecimalPlacesBox" Width="90" Minimum="0" Maximum="6" />
+                      </StackPanel>
+                    </WrapPanel>
+                    <CheckBox Name="ModMenuOptionAllowManualEntryCheck" Content="Allow manual entry" />
+                    <CheckBox Name="ModMenuOptionAllowControllerAdjustCheck" Content="Allow controller adjustment" />
+                    <CheckBox Name="ModMenuOptionPersistentCheck" Content="Value is persistent" />
+                    <CheckBox Name="ModMenuOptionResetOnExitCheck" Content="Reset when leaving menu" />
 
                     <Button Name="ModMenuApplyOptionButton" Content="Apply to option" Click="ModMenuApplyOptionButton_Click" Margin="0,8,0,0" />
                   </StackPanel>
@@ -1087,6 +1136,129 @@
                     <Button Name="ModMenuBindScriptToOptionButton" Content="Bind script to selected option" Click="ModMenuBindScriptToOptionButton_Click" IsEnabled="False" Margin="0,0,6,6" />
                   </WrapPanel>
                   <TextBox Name="ModMenuScriptValidationResultsBox" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" FontFamily="monospace" FontSize="11" Text="Not validated yet." />
+                </DockPanel>
+              </Grid>
+            </TabItem>
+
+            <TabItem Header="Functions">
+              <Grid Margin="4" ColumnDefinitions="220,10,*">
+                <DockPanel Grid.Column="0">
+                  <TextBlock DockPanel.Dock="Top" Text="Custom functions" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
+                  <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,0,0,6"
+                             Text="A function only actually runs something when it is bound to a Verified feature below. Without that, it is a documented placeholder you can still wire options to while you design." />
+                  <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <TextBox Name="ModMenuNewFunctionNameBox" Watermark="New function name" Width="120" Margin="0,0,4,4" />
+                    <Button Name="ModMenuNewFunctionButton" Content="New" Click="ModMenuNewFunctionButton_Click" Margin="0,0,4,4" />
+                  </WrapPanel>
+                  <WrapPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                    <Button Name="ModMenuDuplicateFunctionButton" Content="Duplicate" Click="ModMenuDuplicateFunctionButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+                    <Button Name="ModMenuDeleteFunctionButton" Content="Delete" Click="ModMenuDeleteFunctionButton_Click" IsEnabled="False" Margin="0,0,6,6" />
+                  </WrapPanel>
+                  <ListBox Name="ModMenuFunctionListBox" SelectionChanged="ModMenuFunctionListBox_SelectionChanged" />
+                </DockPanel>
+
+                <DockPanel Grid.Column="2">
+                  <TextBlock DockPanel.Dock="Top" Text="Function details" Classes="sectionHeader" FontSize="13" Margin="0,0,0,6" />
+                  <StackPanel Name="ModMenuFunctionEditorPanel" IsVisible="False" Spacing="6">
+                    <TextBlock Text="Name" FontSize="11" Foreground="Gray" />
+                    <TextBox Name="ModMenuFunctionNameBox" />
+                    <TextBlock Text="Description" FontSize="11" Foreground="Gray" />
+                    <TextBox Name="ModMenuFunctionDescriptionBox" AcceptsReturn="True" TextWrapping="Wrap" Height="50" />
+                    <TextBlock Text="Parameters (one per line: name:type=default)" FontSize="11" Foreground="Gray" />
+                    <TextBox Name="ModMenuFunctionParametersBox" AcceptsReturn="True" TextWrapping="Wrap" Height="70" />
+                    <TextBlock Text="Return type" FontSize="11" Foreground="Gray" />
+                    <TextBox Name="ModMenuFunctionReturnTypeBox" />
+                    <TextBlock Text="Backend feature (verified only; leave as '(none)' for a placeholder)" FontSize="11" Foreground="Gray" />
+                    <ComboBox Name="ModMenuFunctionBackendCombo" HorizontalAlignment="Stretch" />
+                    <TextBlock Text="Documentation" FontSize="11" Foreground="Gray" />
+                    <TextBox Name="ModMenuFunctionDocumentationBox" AcceptsReturn="True" TextWrapping="Wrap" Height="50" />
+                    <Button Name="ModMenuApplyFunctionButton" Content="Apply to function" Click="ModMenuApplyFunctionButton_Click" Margin="0,6,0,0" />
+                  </StackPanel>
+                  <TextBlock Name="ModMenuNoFunctionLabel" Text="No function selected." Foreground="Gray" />
+                </DockPanel>
+              </Grid>
+            </TabItem>
+
+            <TabItem Header="Controller">
+              <StackPanel Margin="4" Spacing="6" MaxWidth="420">
+                <TextBlock Text="Controller configuration" Classes="sectionHeader" FontSize="13" />
+                <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="11"
+                           Text="ENKISH RTM has no live PS4 controller-input API. These are plain text labels recorded in the project and written into the build output as documentation of your intended bindings - nothing here is wired to a real input device." />
+                <TextBlock Text="Open menu" FontSize="11" Foreground="Gray" />
+                <TextBox Name="ModMenuCtrlOpenBox" />
+                <TextBlock Text="Close menu" FontSize="11" Foreground="Gray" />
+                <TextBox Name="ModMenuCtrlCloseBox" />
+                <WrapPanel>
+                  <StackPanel Margin="0,0,10,4" Width="190">
+                    <TextBlock Text="Navigate up" FontSize="11" Foreground="Gray" />
+                    <TextBox Name="ModMenuCtrlUpBox" />
+                  </StackPanel>
+                  <StackPanel Margin="0,0,0,4" Width="190">
+                    <TextBlock Text="Navigate down" FontSize="11" Foreground="Gray" />
+                    <TextBox Name="ModMenuCtrlDownBox" />
+                  </StackPanel>
+                </WrapPanel>
+                <WrapPanel>
+                  <StackPanel Margin="0,0,10,4" Width="190">
+                    <TextBlock Text="Navigate left" FontSize="11" Foreground="Gray" />
+                    <TextBox Name="ModMenuCtrlLeftBox" />
+                  </StackPanel>
+                  <StackPanel Margin="0,0,0,4" Width="190">
+                    <TextBlock Text="Navigate right" FontSize="11" Foreground="Gray" />
+                    <TextBox Name="ModMenuCtrlRightBox" />
+                  </StackPanel>
+                </WrapPanel>
+                <WrapPanel>
+                  <StackPanel Margin="0,0,10,4" Width="190">
+                    <TextBlock Text="Select" FontSize="11" Foreground="Gray" />
+                    <TextBox Name="ModMenuCtrlSelectBox" />
+                  </StackPanel>
+                  <StackPanel Margin="0,0,0,4" Width="190">
+                    <TextBlock Text="Back" FontSize="11" Foreground="Gray" />
+                    <TextBox Name="ModMenuCtrlBackBox" />
+                  </StackPanel>
+                </WrapPanel>
+                <WrapPanel>
+                  <StackPanel Margin="0,0,10,4" Width="190">
+                    <TextBlock Text="Previous page" FontSize="11" Foreground="Gray" />
+                    <TextBox Name="ModMenuCtrlPrevPageBox" />
+                  </StackPanel>
+                  <StackPanel Margin="0,0,0,4" Width="190">
+                    <TextBlock Text="Next page" FontSize="11" Foreground="Gray" />
+                    <TextBox Name="ModMenuCtrlNextPageBox" />
+                  </StackPanel>
+                </WrapPanel>
+                <WrapPanel>
+                  <StackPanel Margin="0,0,10,4" Width="190">
+                    <TextBlock Text="Increase value" FontSize="11" Foreground="Gray" />
+                    <TextBox Name="ModMenuCtrlIncreaseBox" />
+                  </StackPanel>
+                  <StackPanel Margin="0,0,0,4" Width="190">
+                    <TextBlock Text="Decrease value" FontSize="11" Foreground="Gray" />
+                    <TextBox Name="ModMenuCtrlDecreaseBox" />
+                  </StackPanel>
+                </WrapPanel>
+                <Button Name="ModMenuApplyControllerButton" Content="Apply controller mapping" Click="ModMenuApplyControllerButton_Click" Margin="0,6,0,0" />
+              </StackPanel>
+            </TabItem>
+
+            <TabItem Header="Themes">
+              <Grid Margin="4" ColumnDefinitions="220,10,*">
+                <DockPanel Grid.Column="0">
+                  <TextBlock DockPanel.Dock="Top" Text="Preset themes" Classes="sectionHeader" FontSize="13" Margin="0,0,0,6" />
+                  <Button DockPanel.Dock="Bottom" Name="ModMenuApplyPresetThemeButton" Content="Apply preset" Click="ModMenuApplyPresetThemeButton_Click" IsEnabled="False" Margin="0,6,0,0" />
+                  <ListBox Name="ModMenuPresetThemeListBox" SelectionChanged="ModMenuPresetThemeListBox_SelectionChanged" />
+                </DockPanel>
+                <DockPanel Grid.Column="2">
+                  <TextBlock DockPanel.Dock="Top" Text="Saved project themes" Classes="sectionHeader" FontSize="13" Margin="0,0,0,6" />
+                  <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,0,0,6"
+                             Text="Saves the current Appearance tab's colours as a reusable theme in this project. Applying a theme updates Appearance immediately; use the Appearance tab's live preview to check it." />
+                  <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <TextBox Name="ModMenuNewThemeNameBox" Watermark="Theme name" Width="140" Margin="0,0,6,6" />
+                    <Button Name="ModMenuSaveThemeButton" Content="Save current appearance as theme" Click="ModMenuSaveThemeButton_Click" Margin="0,0,6,6" />
+                  </WrapPanel>
+                  <Button DockPanel.Dock="Bottom" Name="ModMenuApplySavedThemeButton" Content="Apply selected theme" Click="ModMenuApplySavedThemeButton_Click" IsEnabled="False" Margin="0,6,0,0" />
+                  <ListBox Name="ModMenuSavedThemeListBox" SelectionChanged="ModMenuSavedThemeListBox_SelectionChanged" />
                 </DockPanel>
               </Grid>
             </TabItem>

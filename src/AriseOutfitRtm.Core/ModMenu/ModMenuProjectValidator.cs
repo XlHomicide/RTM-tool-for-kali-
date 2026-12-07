@@ -58,7 +58,31 @@ namespace AriseOutfitRtm.Core.ModMenu
                     issues.Add(new ProjectValidationIssue { Severity = "Error", Message = $"Action script '{script.Name}': {message}" });
             }
 
+            foreach (CustomFunctionDefinition function in project.CustomFunctions)
+                ValidateCustomFunction(function, issues);
+
+            foreach (CompatibilityFinding finding in CompatibilityManager.Evaluate(project))
+                issues.Add(new ProjectValidationIssue { Severity = finding.Severity, Message = finding.Message });
+
             return issues;
+        }
+
+        private static void ValidateCustomFunction(CustomFunctionDefinition function, List<ProjectValidationIssue> issues)
+        {
+            if (string.IsNullOrWhiteSpace(function.Name))
+                issues.Add(new ProjectValidationIssue { Severity = "Error", Message = "A custom function has no name." });
+
+            if (string.IsNullOrEmpty(function.BackendFeatureId))
+            {
+                issues.Add(new ProjectValidationIssue { Severity = "Warning", Message = $"Function '{function.Name}' is a placeholder: it has no backend feature, so it cannot actually run anything yet." });
+                return;
+            }
+
+            FeatureActionDefinition? backend = FeatureLibrary.Find(function.BackendFeatureId);
+            if (backend == null)
+                issues.Add(new ProjectValidationIssue { Severity = "Error", Message = $"Function '{function.Name}' references an unknown backend feature." });
+            else if (backend.Status != FeatureStatus.Verified)
+                issues.Add(new ProjectValidationIssue { Severity = "Error", Message = $"Function '{function.Name}' is bound to '{backend.Label}', which is not a verified feature." });
         }
 
         private static void ValidateOption(ModMenuProject project, MenuDefinition menu, MenuOption option, List<ProjectValidationIssue> issues)
@@ -81,12 +105,25 @@ namespace AriseOutfitRtm.Core.ModMenu
                         issues.Add(new ProjectValidationIssue { Severity = "Error", Message = $"Option '{option.Label}': minimum must be less than maximum." });
                     break;
                 case MenuOptionType.List:
+                case MenuOptionType.MultiSelect:
                     if (option.ListItems.Count == 0)
                         issues.Add(new ProjectValidationIssue { Severity = "Error", Message = $"Option '{option.Label}' is a list with no items." });
                     break;
                 case MenuOptionType.Confirm:
                     if (string.IsNullOrWhiteSpace(option.ConfirmPrompt))
                         issues.Add(new ProjectValidationIssue { Severity = "Warning", Message = $"Option '{option.Label}' has no confirmation prompt text." });
+                    break;
+                case MenuOptionType.ManualNumberInput:
+                    if (option.MinFloat >= option.MaxFloat)
+                        issues.Add(new ProjectValidationIssue { Severity = "Error", Message = $"Option '{option.Label}': minimum must be less than maximum." });
+                    break;
+                case MenuOptionType.Timer:
+                    if (option.TimerSeconds <= 0)
+                        issues.Add(new ProjectValidationIssue { Severity = "Error", Message = $"Option '{option.Label}': timer duration must be greater than zero." });
+                    break;
+                case MenuOptionType.CustomFunctionCall:
+                    if (string.IsNullOrEmpty(option.BoundCustomFunctionId) || !project.CustomFunctions.Any(f => f.Id == option.BoundCustomFunctionId))
+                        issues.Add(new ProjectValidationIssue { Severity = "Error", Message = $"Option '{option.Label}' does not point to a valid custom function." });
                     break;
             }
 
