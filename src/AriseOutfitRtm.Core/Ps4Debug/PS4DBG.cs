@@ -30,6 +30,7 @@ namespace AriseOutfitRtm.Core.Ps4Debug
             ProcList = 0xBDAA0001,
             ProcRead = 0xBDAA0002,
             ProcWrite = 0xBDAA0003,
+            ProcMaps = 0xBDAA0004,
             ProcInfo = 0xBDAA000A,
 
             ConsoleNotify = 0xBDDD0004,
@@ -179,6 +180,41 @@ namespace AriseOutfitRtm.Core.Ps4Debug
             CheckStatus();
             SendData(data, data.Length);
             CheckStatus();
+        }
+
+        // CMD_PROC_MAPS (0xBDAA0004): same command ID and 58-byte entry layout
+        // (char name[32]; uint64 start, end, offset; uint16 prot) in both
+        // jogolden/ps4debug's reference client and the bundled ps4debug-NG fork's
+        // own protocol.h/proc.h - verified against both sources, not guessed.
+        private const int ProcMapEntrySize = 58;
+
+        public ProcessMap GetProcessMaps(int pid)
+        {
+            CheckConnected();
+            SendCmdPacket(Cmd.ProcMaps, 4, pid);
+            CheckStatus();
+
+            byte[] countBytes = new byte[4];
+            ReceiveExact(countBytes, 4);
+            int number = BitConverter.ToInt32(countBytes, 0);
+
+            byte[] data = ReceiveData(number * ProcMapEntrySize);
+
+            MemoryEntry[] entries = new MemoryEntry[number];
+            for (int i = 0; i < number; i++)
+            {
+                int offset = i * ProcMapEntrySize;
+                entries[i] = new MemoryEntry
+                {
+                    name = ConvertAscii(data, offset),
+                    start = BitConverter.ToUInt64(data, offset + 32),
+                    end = BitConverter.ToUInt64(data, offset + 40),
+                    offset = BitConverter.ToUInt64(data, offset + 48),
+                    prot = BitConverter.ToUInt16(data, offset + 56),
+                };
+            }
+
+            return new ProcessMap(pid, entries);
         }
 
         public void Notify(int messageType, string message)

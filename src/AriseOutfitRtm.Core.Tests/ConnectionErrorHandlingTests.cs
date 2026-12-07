@@ -63,6 +63,21 @@ namespace AriseOutfitRtm.Core.Tests
         }
 
         [Fact]
+        public void GetProcessMaps_ReturnsNull_WhenNotConnected()
+        {
+            using PS4Connection connection = new PS4Connection();
+            Assert.Null(connection.GetProcessMaps(1));
+        }
+
+        [Fact]
+        public void GetProcessMaps_ReturnsNull_ForInvalidPid()
+        {
+            using PS4Connection connection = new PS4Connection();
+            Assert.Null(connection.GetProcessMaps(0));
+            Assert.Null(connection.GetProcessMaps(-1));
+        }
+
+        [Fact]
         public void FindProcessId_ReturnsMinusOne_WhenNotConnected()
         {
             using PS4Connection connection = new PS4Connection();
@@ -103,6 +118,13 @@ namespace AriseOutfitRtm.Core.Tests
         {
             using PS4DBG ps4 = new PS4DBG("127.0.0.1");
             Assert.Throws<InvalidOperationException>(() => ps4.ReadMemory(1, 0x1000, 4));
+        }
+
+        [Fact]
+        public void PS4DBG_GetProcessMaps_Throws_WhenNotConnected()
+        {
+            using PS4DBG ps4 = new PS4DBG("127.0.0.1");
+            Assert.Throws<InvalidOperationException>(() => ps4.GetProcessMaps(1));
         }
     }
 }

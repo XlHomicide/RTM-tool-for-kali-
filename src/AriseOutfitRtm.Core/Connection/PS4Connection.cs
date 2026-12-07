@@ -147,6 +147,14 @@ namespace AriseOutfitRtm.Core.Connection
                 ps4!.WriteMemory(pid, address, data);
         }
 
+        /// <summary>Lists the target process's memory regions (module/segment name, bounds, protection) via CMD_PROC_MAPS.</summary>
+        public ProcessMap? GetProcessMaps(int pid)
+        {
+            if (!IsConnected || ps4 == null || pid <= 0)
+                return null;
+            return ps4.GetProcessMaps(pid);
+        }
+
         /// <summary>
         /// Reads APP_VER/VERSION out of the title's param.sfo over the console's FTP
         /// server (GoldHEN exposes one for exactly this purpose), so the game patch

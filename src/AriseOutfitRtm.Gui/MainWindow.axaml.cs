@@ -11,7 +11,9 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using AriseOutfitRtm.Core;
+using AriseOutfitRtm.Core.MemoryInspector;
 using AriseOutfitRtm.Core.Outfits;
+using AriseOutfitRtm.Core.Ps4Debug;
 using AriseOutfitRtm.Core.StoryMode;
 using AriseOutfitRtm.Core.StoryMode.SaveFormat;
 
@@ -41,7 +43,29 @@ namespace AriseOutfitRtm.Gui
         private readonly OutfitPresetStore presetStore;
         private readonly VehicleNoteStore vehicleNoteStore;
         private readonly SaveBackupManager storyModeBackupManager;
+        private readonly AddressBookStore addressBookStore;
         private readonly string payloadPath;
+
+        // ---- Memory Inspector state ---------------------------------------------
+        // Local to this running session only (not persisted) - the investigation
+        // journal (addressBookStore) is the only part of this that survives a
+        // restart, and it is never read back to write memory automatically.
+        private IReadOnlyList<MemoryEntry> memoryRegions = new List<MemoryEntry>();
+        private readonly List<MemorySnapshot> memorySnapshots = new();
+        private IReadOnlyList<MemoryResultRow> memoryResults = new List<MemoryResultRow>();
+        private IReadOnlyList<AddressBookEntry> memoryAddressBook = new List<AddressBookEntry>();
+
+        private sealed class MemoryResultRow
+        {
+            public ulong Address;
+            public decimal Value;
+            public decimal? OldValue;
+            public decimal? NewValue;
+
+            public override string ToString() => OldValue.HasValue
+                ? $"0x{Address:X} — {OldValue} → {NewValue}"
+                : $"0x{Address:X} — {Value}";
+        }
 
         // A ComboBox with a XAML-declared SelectedIndex fires its SelectionChanged handler
         // synchronously while InitializeComponent() is still populating the window, before
@@ -102,11 +126,18 @@ namespace AriseOutfitRtm.Gui
                 "arise-outfit-rtm", "story-mode-backups");
             storyModeBackupManager = new SaveBackupManager(storyModeBackupsDirectory);
 
+            string addressBookDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.Create),
+                "arise-outfit-rtm", "memory-address-book");
+            addressBookStore = new AddressBookStore(addressBookDirectory);
+
             BuildComponentRows();
             ReapplyComponentSearch();
             RefreshPresetList();
             RefreshVehicleNoteList();
             RefreshStoryModeBackupList();
+            RefreshMemoryAddressBookList();
+            MemoryScanModeCombo_SelectionChanged(null, null!); // XAML SelectedIndex="0" skipped this during InitializeComponent; run it now
             StoryModeBlockerLabel.Text = SaveContentInspector.Inspect(new SaveFileInfo()).BlockerReason;
             UpdatePreview(recordHistory: false);
             ResetHistory(NameBox.Text ?? string.Empty, ReadComponentsFromGrid());
@@ -218,6 +249,7 @@ namespace AriseOutfitRtm.Gui
                     SetStatus($"GTA V found (PID {result.Pid})", Brushes.LightGreen);
                     attached = true;
                     SetOutfitControlsEnabled(true);
+                    SetMemoryInspectorControlsEnabled(true);
                     await RefreshOutfitsAsync();
                 }
                 else
@@ -243,6 +275,7 @@ namespace AriseOutfitRtm.Gui
             session.Disconnect();
             attached = false;
             SetOutfitControlsEnabled(false);
+            SetMemoryInspectorControlsEnabled(false);
             ConnectPs4Button.IsEnabled = true;
             ConnectGameButton.IsEnabled = false;
             DisconnectButton.IsEnabled = false;
@@ -1381,15 +1414,334 @@ namespace AriseOutfitRtm.Gui
 
         private void StoryModeStudioNavButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ShowStudioPage(StoryModeStudioPage, StoryModeStudioNavButton);
 
+        private void MemoryInspectorNavButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ShowStudioPage(MemoryInspectorPage, MemoryInspectorNavButton);
+
         private void ShowStudioPage(Control page, ToggleButton navButton)
         {
             OutfitStudioPage.IsVisible = ReferenceEquals(page, OutfitStudioPage);
             VehicleStudioPage.IsVisible = ReferenceEquals(page, VehicleStudioPage);
             StoryModeStudioPage.IsVisible = ReferenceEquals(page, StoryModeStudioPage);
+            MemoryInspectorPage.IsVisible = ReferenceEquals(page, MemoryInspectorPage);
 
             OutfitStudioNavButton.IsChecked = ReferenceEquals(navButton, OutfitStudioNavButton);
             VehicleStudioNavButton.IsChecked = ReferenceEquals(navButton, VehicleStudioNavButton);
             StoryModeStudioNavButton.IsChecked = ReferenceEquals(navButton, StoryModeStudioNavButton);
+            MemoryInspectorNavButton.IsChecked = ReferenceEquals(navButton, MemoryInspectorNavButton);
+        }
+
+        // ---- Memory Inspector ----------------------------------------------------
+        // Read-only research tool: it connects through the same already-verified
+        // session.Connection used by the outfit editor, lists regions (CMD_PROC_MAPS)
+        // and reads bytes (CMD_PROC_READ) - both real ps4debug commands - then does
+        // all scanning/comparison client-side (MemoryScanner). There is no write
+        // control here on purpose: see the audit this was built from.
+
+        private void SetMemoryInspectorControlsEnabled(bool enabled)
+        {
+            MemoryRefreshProcessButton.IsEnabled = enabled;
+            MemoryLoadMapsButton.IsEnabled = enabled;
+            MemoryReadButton.IsEnabled = enabled;
+            MemoryCaptureSnapshotButton.IsEnabled = enabled;
+            if (!enabled)
+            {
+                MemoryProcessInfoLabel.Text = "No process info loaded.";
+                MemoryMapsListBox.ItemsSource = null;
+                memoryRegions = new List<MemoryEntry>();
+                MemoryHexView.Text = "No read yet.";
+            }
+        }
+
+        private void MemoryRefreshProcessButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (!attached || session.GamePid <= 0)
+                return;
+
+            if (!session.Connection.TryGetProcessInfo(session.GamePid, out ProcessInfo info))
+            {
+                MemoryProcessInfoLabel.Text = "Could not read process info.";
+                return;
+            }
+
+            MemoryProcessInfoLabel.Text =
+                $"PID {info.pid}\nName: {info.name}\nPath: {info.path}\nTitle ID: {info.titleid}\nContent ID: {info.contentid}";
+            Log($"Memory Inspector: refreshed process info for PID {info.pid}.");
+        }
+
+        private void MemoryLoadMapsButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (!attached || session.GamePid <= 0)
+                return;
+
+            ProcessMap? map = session.Connection.GetProcessMaps(session.GamePid);
+            if (map == null)
+            {
+                Log("Memory Inspector: could not read memory regions (not connected).");
+                return;
+            }
+
+            memoryRegions = map.Entries;
+            MemoryMapsListBox.ItemsSource = memoryRegions
+                .Select(r => $"{r.name,-24} 0x{r.start:X}-0x{r.end:X}  ({r.end - r.start} bytes)  prot=0x{r.prot:X}")
+                .ToList();
+            Log($"Memory Inspector: loaded {memoryRegions.Count} memory regions.");
+        }
+
+        private void MemoryMapsListBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            if (!windowInitialized)
+                return;
+
+            int index = MemoryMapsListBox.SelectedIndex;
+            if (index < 0 || index >= memoryRegions.Count)
+                return;
+
+            MemoryEntry region = memoryRegions[index];
+            MemoryAddressBox.Text = $"0x{region.start:X}";
+            const ulong maxReadLength = 65536;
+            ulong size = Math.Min(region.end - region.start, maxReadLength);
+            MemoryLengthBox.Value = size;
+        }
+
+        private bool TryParseAddress(string text, out ulong address)
+        {
+            text = (text ?? string.Empty).Trim();
+            if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+                text = text[2..];
+            return ulong.TryParse(text, System.Globalization.NumberStyles.HexNumber, null, out address);
+        }
+
+        private void MemoryReadButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (!attached || session.GamePid <= 0)
+                return;
+
+            if (!TryParseAddress(MemoryAddressBox.Text ?? string.Empty, out ulong address))
+            {
+                MemoryHexView.Text = "Invalid address. Use hex, e.g. 0x22971F338.";
+                return;
+            }
+
+            int length = (int)(MemoryLengthBox.Value ?? 256);
+            byte[]? data = session.Connection.ReadMemory(session.GamePid, address, length);
+            if (data == null)
+            {
+                MemoryHexView.Text = "Read failed (not connected).";
+                return;
+            }
+
+            MemoryHexView.Text = FormatHexDump(address, data);
+            Log($"Memory Inspector: read {data.Length} bytes at 0x{address:X}.");
+        }
+
+        private static string FormatHexDump(ulong baseAddress, byte[] data)
+        {
+            StringBuilder sb = new();
+            for (int row = 0; row < data.Length; row += 16)
+            {
+                int rowLen = Math.Min(16, data.Length - row);
+                sb.Append($"0x{baseAddress + (ulong)row:X8}  ");
+                for (int i = 0; i < 16; i++)
+                    sb.Append(i < rowLen ? $"{data[row + i]:X2} " : "   ");
+                sb.Append(' ');
+                for (int i = 0; i < rowLen; i++)
+                {
+                    byte b = data[row + i];
+                    sb.Append(b is >= 0x20 and < 0x7F ? (char)b : '.');
+                }
+                sb.Append('\n');
+            }
+            return sb.ToString();
+        }
+
+        private void MemoryCaptureSnapshotButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (!attached || session.GamePid <= 0)
+                return;
+
+            if (!TryParseAddress(MemoryAddressBox.Text ?? string.Empty, out ulong address))
+            {
+                Log("Memory Inspector: cannot capture snapshot, invalid address.");
+                return;
+            }
+
+            int length = (int)(MemoryLengthBox.Value ?? 256);
+            byte[]? data = session.Connection.ReadMemory(session.GamePid, address, length);
+            if (data == null)
+            {
+                Log("Memory Inspector: snapshot capture failed (not connected).");
+                return;
+            }
+
+            string label = string.IsNullOrWhiteSpace(MemorySnapshotLabelBox.Text)
+                ? $"snapshot {memorySnapshots.Count + 1}"
+                : MemorySnapshotLabelBox.Text!.Trim();
+
+            memorySnapshots.Add(new MemorySnapshot(label, address, data));
+            RefreshMemorySnapshotLists();
+            Log($"Memory Inspector: captured snapshot '{label}' ({data.Length} bytes at 0x{address:X}).");
+        }
+
+        private void RefreshMemorySnapshotLists()
+        {
+            var display = memorySnapshots
+                .Select(s => $"{s.Label} — 0x{s.BaseAddress:X} ({s.Data.Length}B, {s.CapturedAtUtc:HH:mm:ss})")
+                .ToList();
+            MemorySnapshotListBox.ItemsSource = display;
+            MemorySnapshotACombo.ItemsSource = display;
+            MemorySnapshotBCombo.ItemsSource = display;
+        }
+
+        private void MemoryScanModeCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            if (!windowInitialized)
+                return;
+
+            int mode = MemoryScanModeCombo.SelectedIndex;
+            bool needsSnapshotB = mode is >= 1 and <= 4; // Changed/Unchanged/Increased/Decreased need A+B
+            bool needsTarget = mode is 0 or 5; // Exact value, or Equals target
+
+            MemorySnapshotBCombo.IsEnabled = needsSnapshotB || mode == 5;
+            MemorySnapshotBLabel.IsVisible = needsSnapshotB || mode == 5;
+            MemorySnapshotBCombo.IsVisible = needsSnapshotB || mode == 5;
+            MemoryTargetValueBox.IsEnabled = needsTarget;
+            MemoryTargetValueLabel.IsVisible = needsTarget;
+            MemoryTargetValueBox.IsVisible = needsTarget;
+        }
+
+        private static MemoryValueType ParseValueType(int index) => (MemoryValueType)index;
+
+        private void MemoryRunScanButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            int modeIndex = MemoryScanModeCombo.SelectedIndex;
+            MemoryValueType type = ParseValueType(MemoryValueTypeCombo.SelectedIndex);
+            int aIndex = MemorySnapshotACombo.SelectedIndex;
+            if (aIndex < 0 || aIndex >= memorySnapshots.Count)
+            {
+                Log("Memory Inspector: pick snapshot A first.");
+                return;
+            }
+            MemorySnapshot a = memorySnapshots[aIndex];
+
+            try
+            {
+                List<MemoryResultRow> rows = new();
+                if (modeIndex == 0) // exact value in one snapshot
+                {
+                    if (!decimal.TryParse(MemoryTargetValueBox.Text, out decimal target))
+                    {
+                        Log("Memory Inspector: enter a numeric target value.");
+                        return;
+                    }
+                    rows.AddRange(MemoryScanner.FindValue(a, type, target)
+                        .Select(h => new MemoryResultRow { Address = h.Address, Value = h.Value }));
+                }
+                else
+                {
+                    int bIndex = MemorySnapshotBCombo.SelectedIndex;
+                    if (bIndex < 0 || bIndex >= memorySnapshots.Count)
+                    {
+                        Log("Memory Inspector: pick snapshot B too for this mode.");
+                        return;
+                    }
+                    MemorySnapshot b = memorySnapshots[bIndex];
+
+                    SnapshotCompareMode mode = modeIndex switch
+                    {
+                        1 => SnapshotCompareMode.Changed,
+                        2 => SnapshotCompareMode.Unchanged,
+                        3 => SnapshotCompareMode.Increased,
+                        4 => SnapshotCompareMode.Decreased,
+                        _ => SnapshotCompareMode.EqualsTarget,
+                    };
+
+                    decimal? target = null;
+                    if (mode == SnapshotCompareMode.EqualsTarget)
+                    {
+                        if (!decimal.TryParse(MemoryTargetValueBox.Text, out decimal t))
+                        {
+                            Log("Memory Inspector: enter a numeric target value.");
+                            return;
+                        }
+                        target = t;
+                    }
+
+                    rows.AddRange(MemoryScanner.CompareSnapshots(a, b, type, mode, target)
+                        .Select(h => new MemoryResultRow { Address = h.Address, OldValue = h.OldValue, NewValue = h.NewValue }));
+                }
+
+                memoryResults = rows;
+                MemoryResultsListBox.ItemsSource = rows.Select(r => r.ToString()).ToList();
+                Log($"Memory Inspector: scan found {rows.Count} candidate address(es). These are not confirmed GTA V variables.");
+            }
+            catch (ArgumentException ex)
+            {
+                Log("Memory Inspector: " + ex.Message);
+            }
+        }
+
+        private void MemoryResultsListBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            if (!windowInitialized)
+                return;
+            MemorySaveCandidateButton.IsEnabled = MemoryResultsListBox.SelectedIndex >= 0;
+        }
+
+        private void MemorySaveCandidateButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            int index = MemoryResultsListBox.SelectedIndex;
+            if (index < 0 || index >= memoryResults.Count)
+                return;
+
+            string label = (MemoryEntryLabelBox.Text ?? string.Empty).Trim();
+            if (label.Length == 0)
+            {
+                Log("Memory Inspector: give the candidate a label before saving.");
+                return;
+            }
+
+            MemoryResultRow row = memoryResults[index];
+            AddressConfidence confidence = (AddressConfidence)Math.Max(0, MemoryEntryConfidenceCombo.SelectedIndex);
+
+            addressBookStore.Save(new AddressBookEntry
+            {
+                Label = label,
+                AddressHex = $"0x{row.Address:X}",
+                ValueType = ParseValueType(MemoryValueTypeCombo.SelectedIndex),
+                GameVersion = session.Compatibility?.GameVersion ?? OutfitRtmSession.TargetGameVersion,
+                TitleId = TitleIdLabel.Text?.Replace("Title ID: ", "") ?? string.Empty,
+                Notes = (MemoryEntryNotesBox.Text ?? string.Empty).Trim(),
+                Confidence = confidence,
+            });
+
+            RefreshMemoryAddressBookList();
+            Log($"Memory Inspector: saved candidate '{label}' (0x{row.Address:X}) to the investigation journal as {confidence}.");
+        }
+
+        private void RefreshMemoryAddressBookList()
+        {
+            memoryAddressBook = addressBookStore.LoadAll();
+            MemoryAddressBookListBox.ItemsSource = memoryAddressBook
+                .Select(a => $"{a.Label} — {a.AddressHex} ({a.ValueType}) [{a.Confidence}]")
+                .ToList();
+        }
+
+        private void MemoryAddressBookListBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            if (!windowInitialized)
+                return;
+            MemoryDeleteEntryButton.IsEnabled = MemoryAddressBookListBox.SelectedIndex >= 0;
+        }
+
+        private void MemoryDeleteEntryButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            int index = MemoryAddressBookListBox.SelectedIndex;
+            if (index < 0 || index >= memoryAddressBook.Count)
+                return;
+
+            string label = memoryAddressBook[index].Label;
+            addressBookStore.Delete(label);
+            RefreshMemoryAddressBookList();
+            Log($"Memory Inspector: deleted journal entry '{label}'.");
         }
 
         // ---- Vehicle Studio (local notes only - see VehicleNoteStore) ----------
