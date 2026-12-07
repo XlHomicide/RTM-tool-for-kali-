@@ -1,8 +1,12 @@
 # Credits
 
-This project is a Linux port of an outfit-only subset of **Arise - RTM** by
-**yAmethxst**, rebuilt on a cross-platform stack so it runs natively on Kali
-Linux (or any Linux desktop) instead of Windows/.NET Framework/WinForms.
+This project, **ENKISH GTA RTM**, began as a Linux port of an outfit-only
+subset of **Arise - RTM** by **yAmethxst**, rebuilt on a cross-platform stack
+so it runs natively on Kali Linux (or any Linux desktop) instead of
+Windows/.NET Framework/WinForms. It has since grown into a broader GTA V PS4
+Story Mode toolset (Story Mode Studio's save editing, the Memory Inspector,
+Console Manager, Payload Centre and Mod Menu Creator); the sources below are
+credited for exactly the parts each one contributed.
 
 ## Original tool
 
@@ -32,6 +36,22 @@ Linux (or any Linux desktop) instead of Windows/.NET Framework/WinForms.
 - **GoldHEN** by SiSTRo — <https://ko-fi.com/sistro/shop>. The PS4 homebrew
   enabler this tool needs on the console (its Payload Loader on port 9090
   and FTP server).
+- **gta5-decrypter** by Bucanero — <https://github.com/bucanero/save-decrypters/tree/master/gta5-decrypter>.
+  **GPL-3.0** (full text: `THIRD_PARTY_LICENSES/gta5-decrypter_GPL-3.0.txt`).
+  The AES-256-ECB key/algorithm and PS4 outer-header layout (checksum,
+  0x114-byte header) used to decrypt/encrypt a GTA V PS4 Story Mode save are
+  taken from this source.
+- **GTA V Save Editor** by nikankad — <https://github.com/nikankad/GtaVEditor>.
+  **Apache License 2.0** (full text:
+  `THIRD_PARTY_LICENSES/GtaVEditor_Apache-2.0.txt`). The decrypted save body's
+  block-container format, the RAGE PSO tree parser, the per-character stat
+  catalog, and the story missions/checklist/weapons/garages/businesses/
+  collectibles/unlocks/Strangers & Freaks table layouts used by Story Mode
+  Studio are ported from this source (targeting GTA V's PC save format; the
+  PS4 outer header/key above were combined with it per public research that
+  PC and PS4/PS5 saves share the same inner body). See
+  `THIRD_PARTY_LICENSES/NOTICE-StoryMode-SaveFormat.txt` for the exact,
+  per-file breakdown of what was ported from where.
 
 ## This Linux port
 
@@ -44,6 +64,15 @@ Linux (or any Linux desktop) instead of Windows/.NET Framework/WinForms.
 - Local outfit preset library (`OutfitPresetStore`) and input validation
   (`OutfitValidator`) are new, added for this port; they do not change the
   outfit memory layout, file format, or wire protocol.
+- Vehicle Studio, the Memory Inspector, Console Manager, Payload Centre and
+  Mod Menu Creator (including its Feature Builder, theme presets,
+  controller-mapping documentation and Compatibility Manager) are this
+  project's own new code, built on top of the ported PS4 connection and
+  save-format work above rather than replacing it. The orchestration/glue
+  code in `src/AriseOutfitRtm.Core/StoryMode/` (e.g. `GtaVPs4SaveDocument.cs`,
+  `SaveErrors.cs`) that is not covered by the per-file attribution comments
+  described in `NOTICE-StoryMode-SaveFormat.txt` is likewise this project's
+  own.
 
 ## Trademarks
 

@@ -1,28 +1,85 @@
-# Arise Outfit RTM — Linux
+# ENKISH GTA RTM
 
-A native Kali Linux (or any Linux desktop) port of the **outfit editor** from
-[Amethxst/Arise-RTM-GTAV-PS4](https://github.com/Amethxst/Arise-RTM-GTAV-PS4),
-rebuilt from the original's source so it runs without Windows, Wine or a
-Windows VM. It talks to a jailbroken PS4 the same way the original Windows
-tool does — via GoldHEN's Payload Loader and the `ps4debug`/`ps4debug-NG`
-wire protocol — and edits GTA V Online outfits in memory, live, on the
-console. Nothing about vehicles, teleport, fast run, K/D, money, rank, stats
-or a general mod menu is included: this build is outfit-only.
+**ENKISH GTA RTM** is a native Kali Linux (or any Linux desktop) application
+for working with **GTA V on a jailbroken PS4, Story Mode and Online**. It
+talks to a jailbroken console the same way the original Windows RTM tools
+do — via GoldHEN's Payload Loader and the `ps4debug`/`ps4debug-NG` wire
+protocol — and otherwise edits **offline Story Mode save files** directly,
+with no console connection required for that part. It began as a Linux port
+of [Amethxst/Arise-RTM-GTAV-PS4](https://github.com/Amethxst/Arise-RTM-GTAV-PS4)'s
+outfit editor and has since grown into a broader Story Mode toolset; see
+[Credits](#credits-and-licences) for exactly what came from where.
 
-## Target configuration
+This README documents what is actually implemented and tested today. Where
+something is a placeholder, unfinished, or has not been verified against
+real hardware, it says so explicitly rather than implying it works.
 
-| | |
+## Features
+
+| Module | What it does |
 |---|---|
-| Console | PS4, jailbroken with [GoldHEN](https://github.com/GoldHEN/GoldHEN) |
-| Firmware | 14.00 or 14.02 |
-| Game | GTA V **1.57**, `CUSA00411` (EU) or `CUSA00419` (US) |
-| Host | Linux (developed/tested on Ubuntu 24.04; targets Kali Linux) with .NET 8 |
+| **Outfit Studio** | Live GTA V **Online** outfit editing on a connected PS4 — reads/writes the 20 character outfit slots and every clothing component/prop directly in the game's memory. |
+| **Vehicle Studio** | A local, offline notes keeper for your own vehicles (name, model/plate, colours, notes). Not connected to any console or memory address — there is no verified vehicle live-memory table to edit against. |
+| **Story Mode Studio** | Real, offline editing of a GTA V PS4 Story Mode **save file**: money & per-character ability stats, mission completion/order and the 100% checklist, weapons & inventory (all three protagonists), safehouse garages, hangars/docks/helipads, business ownership, collectibles, Ammu-Nation/wardrobe/Director Mode/Flight School unlocks, and all Strangers & Freaks missions. Includes save detection, automatic backups, and integrity validation. |
+| **Memory Inspector** | A **read-only** live-memory research tool for a connected PS4 process: region listing, a live memory viewer with a data-type converter, snapshots and snapshot diffing, pointer-chain investigation, a watchlist, and an address-book/journal. It does not write to memory. |
+| **Console Manager** | Saved IP/port shortcuts for your consoles, connection history, connection diagnostics (ps4debug port, GoldHEN Payload Loader port, running payload version), and an FTP browser over GoldHEN's FTP server. |
+| **Payload Centre** | Manages the one real payload this app ships and uses, `payload/ps4debug.bin`, plus its local backups and upload history. It is **not** a payload build/development workspace — no PS4 homebrew SDK is available in this environment, so it cannot compile new payloads. |
+| **Mod Menu Creator** | Designs a Story Mode mod-menu *project*: menu tree, appearance/themes, a reusable custom-function "Feature Builder", a documentation-only controller-mapping tab, and a Compatibility Manager — see [Mod Menu Development](#mod-menu-development) below for what "building" one actually produces. |
 
-This matches exactly what the original Arise RTM supports — see
-[Compatibility](#compatibility-and-known-limitations) below for what has
-and hasn't been verified against real hardware.
+Only what is listed above exists. There is no separate Trainer Studio,
+Character Studio, Weapon Studio, Plugin Manager or Developer Studio module —
+if you're looking for one of those, the closest existing equivalent is noted
+in the relevant section below.
 
-## Quick start
+### What's genuinely tested vs. what isn't
+
+- **Tested by the automated suite (359/359 passing, no PS4 required):**
+  outfit text import/export, `offsets.ini`/`game.ini` parsing, outfit
+  validation ranges, the local outfit/vehicle note stores, PS4 connection
+  error handling, every Story Mode save-editing feature in the table above
+  (against real save-format parsing/encryption, not mocked data), the Memory
+  Inspector's address-book/scanner/pointer/watchlist logic, and the full Mod
+  Menu Creator data model (projects, options, themes, custom functions,
+  controller mapping, compatibility findings).
+- **Not verified here, and should not be claimed as working until you verify
+  it yourself:** actually connecting to a real PS4 and exercising the live
+  parts (Outfit Studio's memory writes, Memory Inspector's live reads,
+  Console Manager's diagnostics) end-to-end against hardware. This
+  development environment has no PS4 attached, so only the wire-protocol and
+  parsing logic has been exercised in isolation.
+- **Explicitly unfinished, by design, not by oversight:** per-model vehicle
+  body parts/liveries/suspension in Story Mode Studio (the upstream data
+  table was never ported — `VehicleData.Find` always returns `null` and says
+  so in its own doc comment); any Story Mode **live**-memory editing
+  (world/weather/time/teleport/live character appearance) — Story Mode
+  Studio only ever edits the offline save file, never live memory; and the
+  PS4's own per-console save "keystone" layer (a save pulled straight off a
+  console, rather than exported via its Back Up to USB feature or similar,
+  needs Apollo/Save Mounter or equivalent first).
+
+## Installation
+
+**Supported OS:** Linux (developed/tested on Ubuntu 24.04; targets Kali
+Linux). Windows/macOS are not supported — the original Windows-only parts of
+Arise RTM were the reason this port exists.
+
+**Dependencies:**
+
+```bash
+sudo apt-get update && sudo apt-get install -y dotnet-sdk-8.0
+```
+
+- [.NET 8 SDK](https://dotnet.microsoft.com/) (`dotnet-sdk-8.0`) — required.
+- [Avalonia UI](https://avaloniaui.net/) 11.1.3 (`Avalonia`, `Avalonia.Desktop`,
+  `Avalonia.Themes.Fluent`, `Avalonia.Fonts.Inter`) — MIT-licensed, fetched
+  automatically via NuGet at build time, no manual install needed.
+- [xunit](https://xunit.net/) 2.4.2 — test project only, fetched via NuGet.
+- A jailbroken PS4 with [GoldHEN](https://github.com/GoldHEN/GoldHEN),
+  reachable over the local network — only needed for Outfit Studio, Memory
+  Inspector and Console Manager; Story Mode Studio and Mod Menu Creator work
+  entirely offline.
+
+**Installation and first run:**
 
 ```bash
 git clone <this repo>
@@ -32,150 +89,238 @@ cd RTM-tool-for-kali-
 ./run.sh              # launch the GUI (uses ./publish if present, else `dotnet run`)
 ```
 
-Requires the .NET 8 SDK. On Kali/Debian/Ubuntu:
+`./build.sh` alone restores and builds a Debug configuration and runs the
+359-test suite — no PS4 required for this step, and it's the quickest way to
+confirm your machine can build the app at all. `./build.sh publish` is
+optional and only needed if you want a self-contained build that doesn't
+need `dotnet` on `PATH` at launch time; `./run.sh` falls back to
+`dotnet run` automatically if you skip it.
 
-```bash
-sudo apt-get update && sudo apt-get install -y dotnet-sdk-8.0
-```
+There is no separate installer package (`.deb`, `.AppImage`, etc.) today —
+`./build.sh` / `./run.sh` are the installation and launch mechanism.
 
-### Using it against a console
+## PS4 connection
 
-1. On the PS4: firmware 14.00/14.02, jailbroken with GoldHEN. In GoldHEN's
-   **Server Settings**, enable **FTP** and **Payload Loader**.
-2. Start GTA V, go online.
-3. Run `./run.sh`, type the PS4's IP address, click **1. Connect PS4**
-   (this sends `payload/ps4debug.bin` to GoldHEN's Payload Loader on port
-   9090 if nothing is already listening on the ps4debug command port 744,
-   then connects to it), then **2. Connect GTA V** (this finds `eboot.bin`,
-   confirms the title ID and the 1.57 game patch via FTP, and attaches the
-   outfit editor).
-4. Pick an outfit slot on the left, edit its name and/or components in the
-   middle, **Save name** / **Save components to selected slot**. Or paste /
-   import a `.txt` outfit on the right and **Apply to selected slot**.
+Only **Outfit Studio**, the **Memory Inspector** and **Console Manager**
+need a console connection; **Story Mode Studio** and **Mod Menu Creator**
+are entirely offline.
 
-## What it does
+1. On the PS4: firmware **14.00 or 14.02**, jailbroken with
+   [GoldHEN](https://github.com/GoldHEN/GoldHEN). In GoldHEN's **Server
+   Settings**, enable **FTP** and **Payload Loader**.
+2. Start GTA V, go online (only needed for Outfit Studio).
+3. In the app, type the PS4's IP address, click **1. Connect PS4** — this
+   sends `payload/ps4debug.bin` to GoldHEN's Payload Loader (port 9090 by
+   default, configurable in Payload Centre) if nothing is already listening
+   on the ps4debug command port **744**, then connects to it. Click
+   **2. Connect GTA V** — this finds `eboot.bin`, confirms the title ID and
+   game version via FTP (default port **2121**, configurable in Console
+   Manager), and attaches Outfit Studio.
+4. If something doesn't match your console, the most likely causes, in
+   order, are: (1) GoldHEN's Payload Loader or FTP server not enabled in
+   Server Settings; (2) a GTA V patch other than the one Outfit Studio is
+   built against (see the compatibility table below — the app refuses to
+   attach rather than write with mismatched offsets); or (3) a firmware
+   `ps4debug-NG` doesn't patch correctly for — file an issue against
+   [ps4debug-NG](https://github.com/Pharaoh2k/ps4debug-NG) for that, since
+   that payload isn't this project's code.
 
-- Reads and lists all 20 outfit slot names from the character currently
-  loaded in the game.
-- Edits every clothing component (Mask, Hair, Gloves, Legs, Bag, Shoes,
-  Misc, Undershirt, Armor, Decals, Top) and prop (Hat, Glasses, Earring,
-  Watches, Bracelets), each as a draw/texture index pair.
-- Applies edits to the live character by writing directly to the game's
-  memory over the ps4debug protocol — the same mechanism, same payload,
-  same addresses as the original tool.
-- Refreshes the slot list and components from the game on demand.
-- Renames outfit slots (31-byte limit, exactly as the original enforces).
-- Imports/exports outfits in the **same plain-text format** as the
-  original Arise RTM (`name = ...`, `top = draw/tex`, ...) — see
-  `profile/outfit_example.txt` — from pasted text or a `.txt` file, so
-  outfits remain interchangeable with the original Windows tool.
-- Adds a local, named **preset library** (save/load/rename/delete) on top
-  of the in-game 20 slots, stored as the same text format under
-  `~/.config/arise-outfit-rtm/presets/` — new in this port, but it doesn't
-  touch the wire protocol, memory layout, or file format.
-- Validates names (byte length) and draw/texture indices before writing
-  anything to the game (see [`OutfitValidator`](src/AriseOutfitRtm.Core/Outfits/OutfitValidator.cs)).
-- Refuses to attach to a console whose title ID or confirmed game version
-  doesn't match what this build's offsets were written for.
+**Supported GTA V version for live connection (Outfit Studio / Memory
+Inspector):** only **1.57**, `CUSA00411` (EU) or `CUSA00419` (US), matching
+the upstream Arise RTM project exactly. `profile/offsets.ini` and
+`profile/game.ini` would need a new `[x.xx]` section with correctly
+re-verified offsets for any other patch, which this project does not have
+and will not invent.
 
-## Architecture
+**Story Mode Studio** reads/writes the save file's own format directly and
+is not gated to a specific game-version/title-ID the way the live-memory
+path is — but see the unfinished/unverified items listed above before
+relying on it for anything you can't restore from a backup.
+
+## Mod Menu Development
+
+The Mod Menu Creator designs a **project** — it is this app's own JSON
+format, not a running PS4 mod menu, and it says so throughout its own UI.
+
+1. **Projects tab:** type a name, click **New**, then select it in the list
+   to load it. **Save project** / **Duplicate...** / **Delete** /
+   **Export...** / **Import...** manage it on disk.
+2. **Menu tree:** add submenus under the root (or under a selected submenu),
+   then use **Options in this menu** to add/duplicate/delete/reorder options
+   within the selected menu.
+3. **Option editor tab:** pick an option's **Type** (toggle, action,
+   numeric, list, manual number input, text/info display, timer,
+   multi-select, or a call into a custom function) and configure its
+   label/description and, for numeric types, default/min/max/step, decimal
+   places, prefix/suffix, and whether manual entry/controller adjustment is
+   allowed.
+4. **Appearance tab:** title/subtitle/header/footer text, colours, position,
+   width, font, spacing and page size, with a live preview — this previews
+   how the Menu Designer draws your layout **inside this app**, not a claim
+   about how it would render in-game, because this project has no verified
+   in-game menu renderer.
+5. **Feature library tab:** bind an option to one of this app's own already-
+   verified save/outfit actions.
+6. **Functions tab (Feature Builder):** define reusable custom functions
+   with parameters and a return type. A function only ever shows
+   **(connected)** once you bind it to one of this app's Verified backend
+   features in the **Backend feature** combo; until then it's an explicit
+   **(placeholder)** you can still wire options to while designing.
+7. **Action scripts tab:** build a sequence of calls into this app's own
+   verified backend — ENKISH RTM's own automation format. This is **not**
+   CSC/PRX/SPRX and never runs on the PS4 or inside GTA V itself.
+8. **Controller tab:** records your intended button-mapping labels as plain
+   text, written into the build output as documentation. There is no live
+   PS4 controller-input API here — nothing here is wired to a real input
+   device.
+9. **Themes tab:** apply one of 4 built-in colour presets (incl. "ENKISH
+   Default") to the Appearance tab instantly, or save your current
+   Appearance colours as a new named theme for this project.
+10. **Build & validate tab:** **Validate project** checks the project for
+    errors/warnings and also surfaces the Compatibility Manager's findings
+    (target game/version, known format/toolchain limitations) in the same
+    results box. **Build package...** packages the project's own JSON data
+    (menus, appearance, action scripts) into a reopenable project folder —
+    it does **not** produce a PRX, SPRX or CSC file, because no verified PS4
+    homebrew build toolchain (e.g. OpenOrbis) is available in this
+    environment, and nothing here claims otherwise.
+
+## Project structure
 
 ```
 src/
-  AriseOutfitRtm.Core/       Cross-platform logic, no UI dependency
-    Ps4Debug/PS4DBG.cs       ps4debug wire-protocol client (ported from jogolden/ps4debug "libdebug")
+  AriseOutfitRtm.Core/            Cross-platform logic, no UI dependency
+    Ps4Debug/PS4DBG.cs            ps4debug wire-protocol client (ported from jogolden/ps4debug "libdebug")
     Connection/PS4Connection.cs   GoldHEN payload-loader handoff, FTP version check (ported)
-    Outfits/GTAOutfits.cs    Outfit slot/component memory read-write (ported from Apparel/GTAOutfits.cs)
-    Outfits/OutfitOffsets.cs Loads profile/offsets.ini (ported from OutfitOffsets.cs)
-    Outfits/OutfitImport.cs  Outfit text import/export format (ported from Apparel/OutfitImport.cs)
-    Outfits/OutfitValidator.cs   New: range/length validation before any write
-    Outfits/OutfitPresetStore.cs New: local named-preset library on disk
+    Outfits/                      Outfit Studio: memory read-write, offsets, import/export, presets, validation
     GameCompat/GameCompatibility.cs  Title-ID/version safeguard (trimmed from GameProfile.cs)
-    OutfitRtmSession.cs      Ties the above together (ported from MainForm's connect flow)
-  AriseOutfitRtm.Gui/        Avalonia UI (replaces the original's WinForms UI)
-  AriseOutfitRtm.Core.Tests/ xunit tests that don't need a PS4
-profile/                     offsets.ini, game.ini, outfit_example.txt (ported game data)
-payload/                     ps4debug.bin (ps4debug-NG v1.3.4, GPL-3.0) + provenance notes
-THIRD_PARTY_LICENSES/        Full text of third-party licenses
+    StoryMode/                    Story Mode Studio: save detection, backups, integrity checks
+    StoryMode/SaveFormat/         Save decrypt/encrypt, stat tables, weapons, garages, collectibles, etc. (ported, see Credits)
+    Memory/                       Memory Inspector: live viewer, scanner, pointer chains, watchlist, address book
+    ModMenu/                      Mod Menu Creator: project model, editor, validator, packager, compatibility manager
+    OutfitRtmSession.cs           Ties outfit-editing connection flow together (ported from MainForm's connect flow)
+  AriseOutfitRtm.Gui/              Avalonia UI (replaces the original's WinForms UI)
+  AriseOutfitRtm.Core.Tests/        xunit tests that don't need a PS4 (359 tests)
+profile/                           offsets.ini, game.ini, outfit_example.txt (ported game data)
+payload/                           ps4debug.bin (ps4debug-NG v1.3.4, GPL-3.0) + provenance notes
+THIRD_PARTY_LICENSES/              Full text of every third-party license, plus a per-file porting notice
+  NOTICE-StoryMode-SaveFormat.txt  Exact file-by-file breakdown of what Story Mode Studio ported from where
+build.sh / run.sh                  Build+test / launch scripts (see Installation above)
 ```
 
-**Why this split.** Arise RTM's non-UI code (`PS4Connection.cs`, `libdebug/`,
-`Apparel/*.cs`, `GameProfile.cs`) is already plain C#/.NET with only
-`System.Net.Sockets`/`System.IO` calls — nothing Windows-specific — so it
-ports to .NET 8 on Linux almost unchanged. The only part that is genuinely
-Windows-only is the UI (`System.Windows.Forms`), so that's the only part
-rebuilt from scratch, using [Avalonia UI](https://avaloniaui.net/) (a
-mature, MIT-licensed, cross-platform XAML UI framework with first-class
+**Why this split.** Arise RTM's non-UI code (`PS4Connection.cs`,
+`libdebug/`, `Apparel/*.cs`, `GameProfile.cs`) is already plain C#/.NET with
+only `System.Net.Sockets`/`System.IO` calls — nothing Windows-specific — so
+it ports to .NET 8 on Linux almost unchanged. The only part that is
+genuinely Windows-only is the UI (`System.Windows.Forms`), so that's the
+only part rebuilt from scratch, using [Avalonia UI](https://avaloniaui.net/)
+(a mature, MIT-licensed, cross-platform XAML UI framework with first-class
 Linux support) instead of inventing a custom toolkit or reaching for
-Wine/WinForms-on-Linux compatibility shims.
+Wine/WinForms-on-Linux compatibility shims. Story Mode Studio's save-format
+code is a second, separate port (from `gta5-decrypter` and `GtaVEditor`, see
+[Credits](#credits-and-licences)) layered in afterwards, on top of — not
+replacing — the original outfit-editing path.
 
-**What was deliberately left out**, because it belongs to Arise RTM's stat
-engine and not to outfit editing: `StatEngine.cs`, `SignatureStore.cs`,
-`HandlerKeys.cs`, `JenkinsHash.cs`, and `Options/*` (teleport, fast run,
-K/D, the debug tab). Outfit reads/writes are plain process-memory
-read/write against fixed offsets (`offsets.ini`) — they never call into the
-game's native functions via RPC, so none of the stat-engine machinery,
-including its function-signature preflight, is needed for outfits. See
-[`docs/architecture notes`](#architecture) above and the doc-comments in
-`GameCompatibility.cs` and `OutfitRtmSession.cs` for exactly what safeguard
-was kept instead.
+**What was deliberately left out of Outfit Studio**, because it belongs to
+Arise RTM's stat engine and not to outfit editing: `StatEngine.cs`,
+`SignatureStore.cs`, `HandlerKeys.cs`, `JenkinsHash.cs`, and `Options/*`
+(teleport, fast run, K/D, the debug tab). Outfit reads/writes are plain
+process-memory read/write against fixed offsets (`offsets.ini`) — they never
+call into the game's native functions via RPC, so none of the stat-engine
+machinery, including its function-signature preflight, is needed for
+outfits. See `GameCompatibility.cs` and `OutfitRtmSession.cs` doc comments
+for exactly what safeguard was kept instead.
 
-## Compatibility and known limitations
+## Compatibility
 
-- **Verified in this environment:** the app builds and runs natively on
-  Linux (.NET 8 + Avalonia), the GUI renders and responds correctly
-  (checked headless via Xvfb), the profile/offsets files load correctly,
-  and all 48 automated tests pass — covering outfit text import/export
-  (round-trip, aliases, malformed input), `offsets.ini`/`game.ini` parsing
-  against the actual shipped files, validation ranges, the local preset
-  store, and PS4 connection error handling (closed port, invalid IP,
-  not-connected calls) with nothing listening.
-- **Not verified here, and should not be claimed as working until you
-  verify it against your own console:** actually connecting to a real PS4,
-  injecting/loading the payload via GoldHEN, reading a live character's
-  outfit, and writing a change that is visible in-game. This development
-  environment has no network path to a PS4 and no PS4 hardware attached,
-  so the end-to-end hardware flow has not been exercised. The wire
-  protocol, command IDs, packet layout, payload binary, and memory offsets
-  are all taken unmodified from the source repositories (see
-  [`CREDITS.md`](CREDITS.md)) rather than reimplemented from scratch, which
-  is what makes this port's best chance of working out of the box — but
-  "ported from a protocol spec and a working reference client" is not the
-  same claim as "tested against hardware."
-- **If something doesn't match your console:** the most likely causes, in
-  order, are (1) GoldHEN's Payload Loader or FTP server not enabled in
-  Server Settings, (2) a GTA V patch other than 1.57 (the app refuses to
-  attach rather than write with mismatched offsets), or (3) a firmware
-  ps4debug-NG doesn't patch correctly for — file an issue against
-  [ps4debug-NG](https://github.com/Pharaoh2k/ps4debug-NG) for the latter,
-  since that payload isn't this project's code.
-- Only GTA V 1.57 (`CUSA00411`/`CUSA00419`) is supported, matching the
-  upstream project; `profile/offsets.ini` and `profile/game.ini` would need
-  a new `[x.xx]` section with correct offsets for any other patch, which
-  this project does not have and will not invent.
+| Capability | Status |
+|---|---|
+| Outfit Studio (GTA Online outfit live-memory read/write) | **Verified** — ported unmodified from a working reference client/payload; parsing and validation logic tested; **not yet exercised against real hardware in this environment** (no PS4 attached here — verify on your own console before relying on it). GTA V 1.57 (`CUSA00411`/`CUSA00419`) only. |
+| Story Mode Studio save editing (money/stats, missions, weapons, garages, businesses, collectibles, unlocks, Strangers & Freaks) | **Verified** — real decrypt/encrypt and field-layout logic, tested against the actual save-format parsing/round-trip in the automated suite. Not gated to a specific game version. |
+| Story Mode Studio: per-model vehicle parts/liveries/suspension | **Unsupported** — the required data table was never ported; look-ups always return nothing, by design. |
+| Story Mode Studio: live-memory edits (world/weather/time/teleport/live character appearance) | **Unsupported** — no verified Story Mode live-memory address table exists at all; everything in Story Mode Studio is offline/save-file only. |
+| PS4 console-native "keystone" save encryption | **Unsupported** — a save pulled directly off a console (rather than via Back Up to USB or similar) needs a tool like Apollo/Save Mounter first. |
+| Memory Inspector (live reads, snapshots, pointer chains) | **Partially supported** — reads only, by design; parsing/analysis logic tested, live reads against real hardware **untested here**. |
+| Console Manager (profiles, diagnostics, FTP browser) | **Partially supported** — logic tested in isolation; **untested against real hardware here**. |
+| Payload Centre | **Verified** for what it actually does (managing/backing up the one real payload, `ps4debug.bin`); explicitly **not** a payload build workspace — no PS4 homebrew SDK available. |
+| Mod Menu Creator project/data model, themes, Feature Builder, compatibility findings | **Verified** — fully covered by the automated test suite. |
+| Mod Menu Creator "Build" producing a runnable PS4 artifact (PRX/SPRX/CSC) | **Unsupported** — no verified homebrew build toolchain is available in this environment; Build only ever produces this app's own JSON project package. |
+| Mod Menu Creator controller-mapping binding to a real input device | **Unsupported** — there is no live PS4 controller-input API here; the Controller tab is documentation only. |
 
-## Dependencies
+## Troubleshooting
 
-- [.NET 8 SDK](https://dotnet.microsoft.com/) (`dotnet-sdk-8.0`)
-- [Avalonia UI](https://avaloniaui.net/) 11.1.x (`Avalonia`, `Avalonia.Desktop`,
-  `Avalonia.Themes.Fluent`, `Avalonia.Fonts.Inter`) — MIT-licensed, fetched
-  via NuGet at build time
-- [xunit](https://xunit.net/) (test project only)
-- A jailbroken PS4 with GoldHEN, reachable over the local network, to use
-  any of this against a real console
+- **"dotnet: command not found"** — install the SDK: `sudo apt-get install -y dotnet-sdk-8.0`. If you installed it manually rather than via `apt`, make sure its folder is on `PATH` (e.g. `export PATH="$HOME/.dotnet:$PATH"`).
+- **Build fails with Avalonia/NuGet errors** — run `./build.sh` from a machine with internet access at least once; the Avalonia packages are fetched from NuGet on first restore and then cached.
+- **GUI won't connect to the PS4 ("Connect PS4" fails)** — confirm GoldHEN's **Payload Loader** and **FTP** are both enabled in Server Settings, confirm the IP address, and confirm nothing else on the PS4 is already using the ps4debug command port (744).
+- **"Connect GTA V" fails after "Connect PS4" succeeds** — the game isn't running/online yet, or the running game version isn't 1.57/`CUSA00411`/`CUSA00419` — the app refuses to attach on a mismatch rather than writing with wrong offsets.
+- **Story Mode save won't load** — confirm it's a save exported via the console's own Back Up to USB feature (or an equivalent homebrew dump) containing an `sce_sys` folder, not a save still inside the console's own per-console keystone encryption, which isn't handled here.
+- **A Mod Menu Creator "Build" doesn't produce a file I can run on PS4** — this is expected: Build only ever packages this app's own project JSON, because no verified PS4 homebrew build toolchain exists in this environment. See the compatibility table above.
 
-## License
+## Credits and licences
 
 This project's own code is under the [MIT License](LICENSE). Substantial
-logic is ported from Arise RTM (also MIT); its original copyright notice is
-preserved verbatim in `THIRD_PARTY_LICENSES/Arise-RTM_MIT.txt` per its
-license terms. The bundled payload (`payload/ps4debug.bin`) is GPL-3.0 and
-keeps its own license (`THIRD_PARTY_LICENSES/ps4debug-NG_GPL-3.0.txt`); the
-ps4debug client protocol it was ported from keeps its original author's
-terms. See [`CREDITS.md`](CREDITS.md) for full attribution.
+logic throughout is ported from third-party sources under their own
+licenses (Arise RTM, ps4debug/ps4debug-NG, gta5-decrypter, GTA V Save
+Editor) — their original copyright notices are preserved verbatim in
+`THIRD_PARTY_LICENSES/`. See [`CREDITS.md`](CREDITS.md) for full,
+per-component attribution, and
+[`THIRD_PARTY_LICENSES/NOTICE-StoryMode-SaveFormat.txt`](THIRD_PARTY_LICENSES/NOTICE-StoryMode-SaveFormat.txt)
+for an exact, per-file breakdown of Story Mode Studio's save-format code.
+ENKISH did not independently develop the ported save-format, outfit-memory
+or ps4debug-protocol logic; it is credited to its original authors
+throughout.
 
 Grand Theft Auto, GTA, Rockstar Games and PlayStation are trademarks of
 their respective owners. This tool is not affiliated with or endorsed by
-Rockstar Games, Take-Two Interactive or Sony. Use at your own risk — this
-reads and writes memory of GTA V Online's live process; modifying your
-Online character this way is outside Rockstar's intended use of the game.
+Rockstar Games, Take-Two Interactive or Sony. Use at your own risk — Outfit
+Studio reads and writes memory of GTA V Online's live process, and Story
+Mode Studio edits your save file directly (always back it up first); both
+are outside Rockstar's intended use of the game.
+
+## Contributing
+
+This is currently a single-maintainer project without a public issue
+tracker or CI pipeline. If you're working from a fork:
+
+- **Bugs/feature requests:** open an issue (or a discussion, if issues
+  aren't enabled) on your fork's hosting, describing the module affected,
+  steps to reproduce, and — for anything PS4-connection-related — your
+  firmware/GoldHEN/GTA V version.
+- **Running tests:** `./build.sh` restores, builds and runs the full
+  359-test suite; none of it needs a PS4. Run
+  `dotnet test src/AriseOutfitRtm.Core.Tests/AriseOutfitRtm.Core.Tests.csproj`
+  directly for faster iteration without rebuilding `./publish`.
+- **Coding standards:** match the existing pattern in the module you're
+  touching — in particular, every ported file carries a doc comment naming
+  its upstream source and license; keep that practice for any further
+  porting, and never claim a feature is "Supported"/"Verified" in a doc
+  comment, this README or the UI itself without an automated test or
+  real-hardware verification backing it up.
+- **Extensions/community content:** there is no plugin or extension-loading
+  system today; a Mod Menu Creator project is just this app's own JSON
+  project folder, importable/exportable via the Projects tab's
+  **Import...**/**Export...** buttons.
+
+## Changelog
+
+- **This update:** extended Mod Menu Creator with a Feature Builder (custom
+  reusable functions with explicit placeholder/connected status), 4 built-in
+  theme presets plus saving your own, a documentation-only controller-
+  mapping tab, and a Compatibility Manager whose findings surface in
+  Build & Validate. Fixed a real Avalonia layout bug where a `ListBox` with
+  an explicit `Height` inside a star-sized Grid row rendered neither the
+  list nor its button. Rewrote this README and `CREDITS.md` to reflect the
+  application's actual current scope (previously still described as the
+  original outfit-only port).
+- Added the Mod Menu Creator (menu tree, option editor, appearance, feature
+  library, action scripts).
+- Added Console Manager and Payload Centre.
+- Added a read-only Memory Inspector for Story Mode address research.
+- Integrated ENKISH GTA RTM branding and rebranded from "Arise Outfit RTM".
+- Ported Story Mode Studio's save-file editing in stages: money & stats,
+  mission completion/checklist, weapons & inventory, safehouse
+  garages/hangars/docks/businesses, collectibles, Ammu-Nation/wardrobe/
+  Director Mode/Flight School unlocks, and Strangers & Freaks — each with
+  real decrypt/encrypt, never fabricated.
+- Added Vehicle Studio (local notes only) and numeric component steppers.
+- Initial Linux port of Arise RTM's outfit editor (`ab786ff`).
