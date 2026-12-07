@@ -2,41 +2,32 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="AriseOutfitRtm.Gui.MainWindow"
         Title="ENKISH GTA RTM — Kali Linux Edition"
+        Icon="avares://AriseOutfitRtm.Gui/Assets/Branding/enkish-icon-256.png"
         Width="1600" Height="980" MinWidth="1340" MinHeight="860"
         WindowStartupLocation="CenterScreen"
         Background="#0A0A0C">
   <DockPanel Margin="10">
 
-    <!-- Brand header: original Oni-mask glyph + wordmark + tagline (left),
-         real PS4/GTA V connection controls (right) - these are the same
-         controls as before, just restyled and relocated, nothing fabricated. -->
-    <Border DockPanel.Dock="Top" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="14,8" Margin="0,0,0,10">
+    <!-- Brand header: official logo mark + wordmark + tagline (left), real PS4/GTA V
+         connection controls (right). The mark is the official artwork (see
+         Assets/Branding/ and its NOTICE); the wordmark/tagline text mirrors what the
+         logo itself reads, in the same metallic-silver / crimson / electric-blue scheme. -->
+    <Border DockPanel.Dock="Top" Classes="panel" BorderThickness="1,1,1,2" BorderBrush="{DynamicResource EnkishCrimsonDim}"
+            CornerRadius="4" Padding="14,8" Margin="0,0,0,10">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10">
-          <Viewbox Width="40" Height="40">
-            <Canvas Width="100" Height="100">
-              <Polygon Points="50,8 82,33 74,86 50,96 26,86 18,33" Fill="#1A0507" Stroke="{DynamicResource EnkishCrimson}" StrokeThickness="3" />
-              <Path Data="M 24,28 C 8,18 3,3 14,0 C 17,14 21,21 29,27 Z" Fill="{DynamicResource EnkishCrimson}" />
-              <Path Data="M 76,28 C 92,18 97,3 86,0 C 83,14 79,21 71,27 Z" Fill="{DynamicResource EnkishCrimson}" />
-              <Path Data="M 30,40 L 45,36" Stroke="{DynamicResource EnkishCrimson}" StrokeThickness="4" StrokeLineCap="Round" />
-              <Path Data="M 70,40 L 55,36" Stroke="{DynamicResource EnkishCrimson}" StrokeThickness="4" StrokeLineCap="Round" />
-              <Ellipse Canvas.Left="33" Canvas.Top="44" Width="9" Height="13" Fill="{DynamicResource EnkishCrimson}" />
-              <Ellipse Canvas.Left="58" Canvas.Top="44" Width="9" Height="13" Fill="{DynamicResource EnkishCrimson}" />
-              <Polygon Points="41,68 45,82 50,68" Fill="{DynamicResource EnkishCrimson}" />
-              <Polygon Points="50,68 55,82 59,68" Fill="{DynamicResource EnkishCrimson}" />
-            </Canvas>
-          </Viewbox>
+          <Image Source="avares://AriseOutfitRtm.Gui/Assets/Branding/enkish-mark-64.png" Width="40" Height="40" />
           <StackPanel VerticalAlignment="Center" Spacing="0">
             <StackPanel Orientation="Horizontal" Spacing="6">
-              <TextBlock Text="ENKISH" FontSize="20" FontWeight="Bold" Foreground="White" />
+              <TextBlock Text="ENKISH" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource EnkishSilver}" />
               <TextBlock Text="GTA RTM" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource EnkishCrimson}" />
             </StackPanel>
-            <TextBlock Text="KALI LINUX EDITION" FontSize="9" FontWeight="Bold" Foreground="Gray" />
+            <TextBlock Text="KALI LINUX EDITION" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource EnkishSilverDim}" />
           </StackPanel>
         </StackPanel>
 
         <TextBlock Grid.Column="1" Text="CONTROL. CUSTOMISE. COMMAND." FontSize="11" FontStyle="Italic"
-                   Foreground="{DynamicResource EnkishCrimson}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Foreground="{DynamicResource EnkishSilver}" HorizontalAlignment="Center" VerticalAlignment="Center"
                    TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="8,0" />
 
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
@@ -53,6 +44,8 @@
         </StackPanel>
       </Grid>
     </Border>
+    <!-- Thin electric-blue accent, echoing the logo's circuit-line motif. -->
+    <Rectangle DockPanel.Dock="Top" Height="2" Fill="{DynamicResource EnkishBlue}" Opacity="0.55" Margin="0,-8,0,8" />
 
     <!-- Log -->
     <Border DockPanel.Dock="Bottom" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="6" Margin="0,10,0,0" Height="120">
@@ -67,8 +60,9 @@
     <Grid ColumnDefinitions="128,10,*">
       <Border Grid.Column="0" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="8">
         <DockPanel>
-          <StackPanel DockPanel.Dock="Bottom" Spacing="2" HorizontalAlignment="Center" Margin="0,8,0,0">
-            <TextBlock Text="KALI LINUX" FontSize="9" FontWeight="Bold" Foreground="Gray" HorizontalAlignment="Center" />
+          <StackPanel DockPanel.Dock="Bottom" Spacing="4" HorizontalAlignment="Center" Margin="0,8,0,0">
+            <Image Source="avares://AriseOutfitRtm.Gui/Assets/Branding/enkish-mark-64.png" Width="32" Height="32" HorizontalAlignment="Center" />
+            <TextBlock Text="KALI LINUX" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource EnkishSilverDim}" HorizontalAlignment="Center" />
             <TextBlock Text="ENKISH GTA RTM" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource EnkishCrimson}"
                        HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Width="80" />
           </StackPanel>

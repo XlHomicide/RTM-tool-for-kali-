@@ -1,0 +1,23 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="AriseOutfitRtm.Gui.SplashWindow"
+        Title="ENKISH GTA RTM"
+        Width="560" Height="440" CanResize="False"
+        SystemDecorations="None" ShowInTaskbar="False"
+        WindowStartupLocation="CenterScreen"
+        Background="#0A0A0C">
+  <!-- Loading screen: shown briefly while MainWindow does its (synchronous, existing) startup
+       work - profile load, preset/backup list scans, etc. Purely cosmetic; touches nothing
+       backend. Uses the official logo artwork - see Assets/Branding/. -->
+  <Border BorderBrush="{DynamicResource EnkishCrimsonDim}" BorderThickness="1" CornerRadius="6">
+    <DockPanel Margin="0,24,0,20">
+      <StackPanel DockPanel.Dock="Bottom" Spacing="10" HorizontalAlignment="Center" Margin="0,0,0,4">
+        <ProgressBar Width="220" Height="3" IsIndeterminate="True" />
+        <TextBlock Name="SplashStatusText" Text="Loading…" FontSize="11" Foreground="{DynamicResource EnkishSilverDim}"
+                   HorizontalAlignment="Center" />
+      </StackPanel>
+      <Image Source="avares://AriseOutfitRtm.Gui/Assets/Branding/enkish-logo-banner-768.png"
+             Stretch="Uniform" Margin="24,0" />
+    </DockPanel>
+  </Border>
+</Window>

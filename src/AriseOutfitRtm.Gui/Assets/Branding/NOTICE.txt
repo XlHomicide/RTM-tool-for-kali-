@@ -1,0 +1,12 @@
+Official ENKISH GTA RTM branding artwork, supplied directly by the project owner (not
+generated or sourced by an automated tool run).
+
+- enkish-logo-full.png       - the original artwork, unmodified.
+- enkish-logo-banner-768.png - the original, resized only (768x512), for the loading screen.
+- enkish-icon-master.png     - a square crop of the mask (no resizing), source for the icon sizes below.
+- enkish-icon-512.png / enkish-icon-256.png - resized from enkish-icon-master.png, for the window/app icon.
+- enkish-mark-128.png / enkish-mark-64.png / enkish-mark-40.png - resized from enkish-icon-master.png,
+  for the header and sidebar.
+
+Every file above is a crop and/or resize of the original artwork only - no recolouring,
+redrawing or AI regeneration was done to any of them.

@@ -5,6 +5,11 @@
   <Application.Resources>
     <SolidColorBrush x:Key="EnkishCrimson" Color="#C8102E" />
     <SolidColorBrush x:Key="EnkishCrimsonDim" Color="#7A1020" />
+    <!-- Added for the official logo integration: its metallic-silver lettering and electric-blue circuit accents. -->
+    <SolidColorBrush x:Key="EnkishSilver" Color="#C9CFD6" />
+    <SolidColorBrush x:Key="EnkishSilverDim" Color="#7D838A" />
+    <SolidColorBrush x:Key="EnkishBlue" Color="#2AB2FF" />
+    <SolidColorBrush x:Key="EnkishBlueDim" Color="#155A80" />
   </Application.Resources>
   <Application.Styles>
     <FluentTheme />
