@@ -19,6 +19,7 @@
     <Content Include="..\..\profile\game.ini" Link="profile\game.ini" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\profile\outfit_example.txt" Link="profile\outfit_example.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\payload\ps4debug.bin" Link="payload\ps4debug.bin" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\README.md" Link="README.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

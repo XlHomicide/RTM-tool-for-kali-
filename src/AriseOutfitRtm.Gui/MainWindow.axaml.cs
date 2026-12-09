@@ -223,6 +223,7 @@ namespace AriseOutfitRtm.Gui
             NameBox.TextChanged += (_, _) => { UpdateNameCounter(); UpdatePreview(); };
             PresetSearchBox.TextChanged += (_, _) => RefreshPresetList();
 
+            BuildDashboardToolCards();
             RefreshDashboard();
             if (!userPreferences.FirstRunCompleted)
             {
@@ -1539,6 +1540,9 @@ namespace AriseOutfitRtm.Gui
                 RefreshDashboard();
             OutfitStudioPage.IsVisible = ReferenceEquals(page, OutfitStudioPage);
             VehicleStudioPage.IsVisible = ReferenceEquals(page, VehicleStudioPage);
+            ArenaWarsPage.IsVisible = ReferenceEquals(page, ArenaWarsPage);
+            if (ArenaWarsPage.IsVisible)
+                RefreshArenaConnectionStatus();
             StoryModeStudioPage.IsVisible = ReferenceEquals(page, StoryModeStudioPage);
             MemoryInspectorPage.IsVisible = ReferenceEquals(page, MemoryInspectorPage);
             ConsoleManagerPage.IsVisible = ReferenceEquals(page, ConsoleManagerPage);
@@ -1548,6 +1552,7 @@ namespace AriseOutfitRtm.Gui
             DashboardNavButton.IsChecked = ReferenceEquals(navButton, DashboardNavButton);
             OutfitStudioNavButton.IsChecked = ReferenceEquals(navButton, OutfitStudioNavButton);
             VehicleStudioNavButton.IsChecked = ReferenceEquals(navButton, VehicleStudioNavButton);
+            ArenaWarsNavButton.IsChecked = ReferenceEquals(navButton, ArenaWarsNavButton);
             StoryModeStudioNavButton.IsChecked = ReferenceEquals(navButton, StoryModeStudioNavButton);
             MemoryInspectorNavButton.IsChecked = ReferenceEquals(navButton, MemoryInspectorNavButton);
             ConsoleManagerNavButton.IsChecked = ReferenceEquals(navButton, ConsoleManagerNavButton);
@@ -1573,6 +1578,8 @@ namespace AriseOutfitRtm.Gui
 
         private void RefreshDashboard()
         {
+            RefreshArenaConnectionStatus();
+            RefreshDashboardToolAvailability();
             DashboardPs4StatusLabel.Text = session.Connection.IsConnected
                 ? $"PS4: Connected ({IpTextBox.Text})"
                 : "PS4: Not connected";

@@ -18,14 +18,34 @@ real hardware, it says so explicitly rather than implying it works.
 
 | Module | What it does |
 |---|---|
-| **Dashboard** | The app's default landing page: a real-time summary of this session's actual connection/project state (nothing simulated), quick-launch buttons for every other module, and the entry point for the first-time setup wizard. See [Dashboard and first-time setup](#dashboard-and-first-time-setup) below. |
+| **Dashboard** | The app's default landing page: real connection/project state, tool cards with working Open buttons and availability, local README tutorial, GitHub issue support link, and first-time setup. The local profile has no account session; Downloads reports that no releases are published and Logout is disabled. See [Dashboard and first-time setup](#dashboard-and-first-time-setup) below. |
 | **Outfit Studio** | Live GTA V **Online** outfit editing on a connected PS4 — reads/writes the 20 character outfit slots and every clothing component/prop directly in the game's memory. |
 | **Vehicle Studio** | A local, offline notes keeper for your own vehicles (name, model/plate, colours, notes). Not connected to any console or memory address — there is no verified vehicle live-memory table to edit against. |
+| **Arena Wars Name Editor** | Integrated Arena Workshop/name-editor workspace with local name validation, colour and size preview, reset and clipboard copy. Arena slot reading, occupied filtering, the 235 HUD-colour catalog, Arena-specific symbols/fonts, Character 1/2 targeting and console writes are unavailable until their game structures and mappings are verified; the interface does not invent slot data. |
 | **Story Mode Studio** | Real, offline editing of a GTA V PS4 Story Mode **save file**: money & per-character ability stats, mission completion/order and the 100% checklist, weapons & inventory (all three protagonists), safehouse garages, hangars/docks/helipads, business ownership, collectibles, Ammu-Nation/wardrobe/Director Mode/Flight School unlocks, and all Strangers & Freaks missions. Includes save detection, automatic backups, and integrity validation. |
 | **Memory Inspector** | A **read-only** live-memory research tool for a connected PS4 process: region listing, a live memory viewer with a data-type converter, snapshots and snapshot diffing, pointer-chain investigation, a watchlist, and an address-book/journal. It does not write to memory. |
 | **Console Manager** | Saved IP/port shortcuts for your consoles, connection history, connection diagnostics (ps4debug port, GoldHEN Payload Loader port, running payload version), and an FTP browser over GoldHEN's FTP server. |
 | **Payload Centre** | Manages the one real payload this app ships and uses, `payload/ps4debug.bin`, plus its local backups and upload history. It is **not** a payload build/development workspace — no PS4 homebrew SDK is available in this environment, so it cannot compile new payloads. |
 | **Mod Menu Creator** | Designs a Story Mode mod-menu *project*: menu tree, appearance/themes, a reusable custom-function "Feature Builder", a documentation-only controller-mapping tab, and a Compatibility Manager — see [Mod Menu Development](#mod-menu-development) below for what "building" one actually produces. |
+
+### Additional requested features audited
+
+The following features were requested, but are not implemented in this source tree. They are listed here so the existing offline tools are not mistaken for live GTA Online editors:
+
+| Feature | Status and missing source/data |
+|---|---|
+| Character 1 / Character 2 selector for live GTA Online tools | **Not implemented.** The live Outfit Studio edits the currently active in-game character. No character selection/detection implementation or verified selector mapping appears in this project's history. Story Mode save tools address Michael, Franklin and Trevor in the save format. |
+| CEO & Property Names | **Not implemented.** JDM's README describes a Names tab, but its repository contains documentation and license files only; no editor source, property mapping or verified read/write implementation is available here. |
+| GTA V texture/image browser | **Not implemented.** No game texture dictionaries or verified texture catalog are included. |
+| Tattoo Editor | **Not implemented.** No verified tattoo catalog or character-specific live memory/save mapping is included. |
+| Job Cloner | **Not implemented.** No source integration, supported publishing API or authorization flow is included. |
+| GTA Online Garage Editor | **Not implemented.** Story Mode Studio can edit supported vehicles in offline save files; it does not read or write GTA Online garages. JDM's repository does not include its described garage-editor source. |
+| Recovery Tool / online stats and unlocks | **Not implemented as a writer.** Memory Inspector is read-only. No account-stat or unlock writer is included. |
+| Dashboard account profile and logout | **Not applicable to this desktop app.** The Dashboard identifies the local preferences profile; there is no user account or sign-in session, so Logout stays disabled. |
+
+The JDM repository was cloned and its full history inspected. It contains `README.md`, `CHANGELOG.md`, credits and license files, but no application source files. No JDM code is claimed as integrated. The Amethxst source is MIT-licensed and the existing outfit/PS4 connection code in this project is already ported from it; see [CREDITS.md](CREDITS.md) and `THIRD_PARTY_LICENSES/Arise-RTM_MIT.txt`.
+
+The official logo asset `src/AriseOutfitRtm.Gui/Assets/Branding/gta-rtm.png` is an unmodified copy of the supplied `/home/kali/Downloads/GTA-RTM.png`. The original Downloads file is left untouched. The asset is used in the app header, Dashboard and sidebar. Avalonia embeds it through the existing `Assets/**` resource rule, so it is available in development and published builds.
 
 Only what is listed above exists. There is no separate Trainer Studio,
 Character Studio, Weapon Studio, Plugin Manager or Developer Studio module —
@@ -34,7 +54,7 @@ in the relevant section below.
 
 ### What's genuinely tested vs. what isn't
 
-- **Tested by the automated suite (364/364 passing, no PS4 required):**
+- **Tested by the automated suite (377/377 passing, no PS4 required):**
   outfit text import/export, `offsets.ini`/`game.ini` parsing, outfit
   validation ranges, the local outfit/vehicle note stores, PS4 connection
   error handling, every Story Mode save-editing feature in the table above
@@ -120,7 +140,7 @@ cd RTM-tool-for-kali-
 ```
 
 `./build.sh` alone restores and builds a Debug configuration and runs the
-364-test suite — no PS4 required for this step, and it's the quickest way to
+377-test suite — no PS4 required for this step, and it's the quickest way to
 confirm your machine can build the app at all. `./build.sh publish` is
 optional and only needed if you want a self-contained build that doesn't
 need `dotnet` on `PATH` at launch time; `./run.sh` falls back to
@@ -226,12 +246,12 @@ src/
     GameCompat/GameCompatibility.cs  Title-ID/version safeguard (trimmed from GameProfile.cs)
     StoryMode/                    Story Mode Studio: save detection, backups, integrity checks
     StoryMode/SaveFormat/         Save decrypt/encrypt, stat tables, weapons, garages, collectibles, etc. (ported, see Credits)
-    Memory/                       Memory Inspector: live viewer, scanner, pointer chains, watchlist, address book
+    MemoryInspector/               Memory Inspector: live viewer, scanner, pointer chains, watchlist, address book
     ModMenu/                      Mod Menu Creator: project model, editor, validator, packager, compatibility manager
     OutfitRtmSession.cs           Ties outfit-editing connection flow together (ported from MainForm's connect flow)
     Onboarding/                    Dashboard/wizard local preferences (first-run state, favourites/pins)
   AriseOutfitRtm.Gui/              Avalonia UI (replaces the original's WinForms UI)
-  AriseOutfitRtm.Core.Tests/        xunit tests that don't need a PS4 (364 tests)
+  AriseOutfitRtm.Core.Tests/        xunit tests that don't need a PS4 (377 tests)
 profile/                           offsets.ini, game.ini, outfit_example.txt (ported game data)
 payload/                           ps4debug.bin (ps4debug-NG v1.3.4, GPL-3.0) + provenance notes
 THIRD_PARTY_LICENSES/              Full text of every third-party license, plus a per-file porting notice
@@ -267,6 +287,7 @@ for exactly what safeguard was kept instead.
 | Capability | Status |
 |---|---|
 | Outfit Studio (GTA Online outfit live-memory read/write) | **Verified** — ported unmodified from a working reference client/payload; parsing and validation logic tested; **not yet exercised against real hardware in this environment** (no PS4 attached here — verify on your own console before relying on it). GTA V 1.57 (`CUSA00411`/`CUSA00419`) only. |
+| Arena Wars Name Editor | **Interface/local preview only** — no verified Arena Workshop slot map, Arena name address/encoding, character targeting, HUD colour catalog or safe write method exists in this project; Apply is disabled and reload does not read memory. |
 | Story Mode Studio save editing (money/stats, missions, weapons, garages, businesses, collectibles, unlocks, Strangers & Freaks) | **Verified** — real decrypt/encrypt and field-layout logic, tested against the actual save-format parsing/round-trip in the automated suite. Not gated to a specific game version. |
 | Story Mode Studio: per-model vehicle parts/liveries/suspension | **Unsupported** — the required data table was never ported; look-ups always return nothing, by design. |
 | Story Mode Studio: live-memory edits (world/weather/time/teleport/live character appearance) | **Unsupported** — no verified Story Mode live-memory address table exists at all; everything in Story Mode Studio is offline/save-file only. |
@@ -318,7 +339,7 @@ tracker or CI pipeline. If you're working from a fork:
   steps to reproduce, and — for anything PS4-connection-related — your
   firmware/GoldHEN/GTA V version.
 - **Running tests:** `./build.sh` restores, builds and runs the full
-  364-test suite; none of it needs a PS4. Run
+  377-test suite; none of it needs a PS4. Run
   `dotnet test src/AriseOutfitRtm.Core.Tests/AriseOutfitRtm.Core.Tests.csproj`
   directly for faster iteration without rebuilding `./publish`.
 - **Coding standards:** match the existing pattern in the module you're
@@ -339,7 +360,7 @@ tracker or CI pipeline. If you're working from a fork:
   skippable six-step first-time setup wizard that auto-opens on first launch
   and reuses the existing PS4/GTA V connection code rather than duplicating
   it. New `Onboarding` local-preferences store, covered by 5 new tests
-  (364 total).
+  (377 total).
 - Extended Mod Menu Creator with a Feature Builder (custom
   reusable functions with explicit placeholder/connected status), 4 built-in
   theme presets plus saving your own, a documentation-only controller-

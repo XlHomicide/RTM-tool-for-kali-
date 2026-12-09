@@ -18,14 +18,7 @@
             CornerRadius="4" Padding="14,8" Margin="0,0,0,10">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10">
-          <Image Source="avares://AriseOutfitRtm.Gui/Assets/Branding/enkish-mark-64.png" Width="40" Height="40" />
-          <StackPanel VerticalAlignment="Center" Spacing="0">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <TextBlock Text="ENKISH" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource EnkishSilver}" />
-              <TextBlock Text="GTA RTM" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource EnkishCrimson}" />
-            </StackPanel>
-            <TextBlock Text="KALI LINUX EDITION" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource EnkishSilverDim}" />
-          </StackPanel>
+          <Image Source="avares://AriseOutfitRtm.Gui/Assets/Branding/gta-rtm.png" Width="98" Height="66" Stretch="Uniform" />
         </StackPanel>
 
         <TextBlock Grid.Column="1" Text="CONTROL. CUSTOMISE. COMMAND." FontSize="11" FontStyle="Italic"
@@ -63,10 +56,8 @@
       <Border Grid.Column="0" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="8">
         <DockPanel>
           <StackPanel DockPanel.Dock="Bottom" Spacing="4" HorizontalAlignment="Center" Margin="0,8,0,0">
-            <Image Source="avares://AriseOutfitRtm.Gui/Assets/Branding/enkish-mark-64.png" Width="32" Height="32" HorizontalAlignment="Center" />
+            <Image Source="avares://AriseOutfitRtm.Gui/Assets/Branding/gta-rtm.png" Width="100" Height="67" Stretch="Uniform" HorizontalAlignment="Center" />
             <TextBlock Text="KALI LINUX" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource EnkishSilverDim}" HorizontalAlignment="Center" />
-            <TextBlock Text="ENKISH GTA RTM" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource EnkishCrimson}"
-                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Width="80" />
           </StackPanel>
           <StackPanel Spacing="6">
             <ToggleButton Name="DashboardNavButton" Content="Dashboard" IsChecked="True" HorizontalAlignment="Stretch"
@@ -75,6 +66,8 @@
                           HorizontalContentAlignment="Center" FontSize="12" Padding="4,8" Click="OutfitStudioNavButton_Click" />
             <ToggleButton Name="VehicleStudioNavButton" Content="Vehicle Studio" HorizontalAlignment="Stretch"
                           HorizontalContentAlignment="Center" FontSize="12" Padding="4,8" Click="VehicleStudioNavButton_Click" />
+            <ToggleButton Name="ArenaWarsNavButton" Content="Arena Wars" HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Center" FontSize="12" Padding="4,8" Click="ArenaWarsNavButton_Click" />
             <ToggleButton Name="StoryModeStudioNavButton" Content="Story Mode Studio" HorizontalAlignment="Stretch"
                           HorizontalContentAlignment="Center" FontSize="12" Padding="4,8" Click="StoryModeStudioNavButton_Click" />
             <ToggleButton Name="MemoryInspectorNavButton" Content="Memory Inspector" HorizontalAlignment="Stretch"
@@ -96,6 +89,7 @@
           <ScrollViewer>
             <StackPanel Spacing="14">
               <StackPanel Spacing="2">
+                <Image Source="avares://AriseOutfitRtm.Gui/Assets/Branding/gta-rtm.png" Width="168" Height="112" Stretch="Uniform" HorizontalAlignment="Left" />
                 <TextBlock Text="Dashboard" Classes="sectionHeader" FontSize="16" />
                 <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="11"
                            Text="A real-time summary of this session's actual connection/project state - nothing here is simulated. Quick-launch any studio below, or re-run the first-time setup." />
@@ -120,17 +114,26 @@
               </Border>
 
               <StackPanel Spacing="6">
-                <TextBlock Text="Jump to a studio" FontSize="13" FontWeight="Bold" />
-                <WrapPanel>
-                  <Button Content="Outfit Studio" Click="DashboardOutfitStudioButton_Click" Margin="0,0,6,6" Padding="14,10" />
-                  <Button Content="Vehicle Studio" Click="DashboardVehicleStudioButton_Click" Margin="0,0,6,6" Padding="14,10" />
-                  <Button Content="Story Mode Studio" Click="DashboardStoryModeStudioButton_Click" Margin="0,0,6,6" Padding="14,10" />
-                  <Button Content="Memory Inspector" Click="DashboardMemoryInspectorButton_Click" Margin="0,0,6,6" Padding="14,10" />
-                  <Button Content="Console Manager" Click="DashboardConsoleManagerButton_Click" Margin="0,0,6,6" Padding="14,10" />
-                  <Button Content="Payload Centre" Click="DashboardPayloadCentreButton_Click" Margin="0,0,6,6" Padding="14,10" />
-                  <Button Content="Mod Menu Creator" Click="DashboardModMenuCreatorButton_Click" Margin="0,0,6,6" Padding="14,10" />
-                </WrapPanel>
+                <TextBlock Text="Your Tools" FontSize="13" FontWeight="Bold" />
+                <WrapPanel Name="DashboardToolCardsPanel" />
               </StackPanel>
+
+              <Border Classes="panel" BorderThickness="1" CornerRadius="4" Padding="10">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="Help, downloads &amp; profile" FontSize="13" FontWeight="Bold" />
+                  <WrapPanel>
+                    <Button Name="DashboardTutorialButton" Content="Tutorial / README" Click="DashboardTutorialButton_Click" Margin="0,0,6,6" />
+                    <Button Name="DashboardSupportButton" Content="Support" Click="DashboardSupportButton_Click" Margin="0,0,6,6" />
+                    <Button Name="DashboardDownloadsButton" Content="Downloads: no releases" IsEnabled="False"
+                            ToolTip.Tip="This repository has no published GitHub release packages." Margin="0,0,6,6" />
+                    <Button Name="DashboardLogoutButton" Content="Log out" IsEnabled="False"
+                            ToolTip.Tip="This desktop app has no account sign-in or active login session." Margin="0,0,6,6" />
+                  </WrapPanel>
+                  <TextBlock Text="Profile: local desktop preferences; no user account is connected." Foreground="Gray" FontSize="11" />
+                  <TextBlock Text="No published release downloads are available. Build a local package with ./build.sh publish." Foreground="Gray" FontSize="11" TextWrapping="Wrap" />
+                  <TextBlock Name="DashboardUtilityStatusLabel" Foreground="Gray" FontSize="11" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
 
               <Border Classes="panel" BorderThickness="1" CornerRadius="4" Padding="10">
                 <StackPanel Spacing="4">
@@ -1397,6 +1400,141 @@
               </TabItem>
               <TabItem Header="Build history">
                 <ListBox Name="ModMenuBuildHistoryListBox" />
+              </TabItem>
+            </TabControl>
+          </DockPanel>
+        </Border>
+      </Grid>
+
+      <!-- Arena Wars Name Editor stays inside the existing ENKISH shell. The vehicle
+           browser deliberately starts empty: this project has no verified Arena Workshop
+           memory reader or slot map, so the UI never invents bay contents. -->
+      <Grid Grid.Column="2" Name="ArenaWarsPage" IsVisible="False" ColumnDefinitions="310,8,*,8,360">
+        <Border Grid.Column="0" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="12">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Spacing="8">
+              <TextBlock Text="Arena Wars" Classes="sectionHeader" />
+              <TextBlock Text="Arena Workshop browser" FontWeight="Bold" />
+              <WrapPanel>
+                <ComboBox Name="ArenaWorkshopCombo" Width="145" SelectedIndex="0" SelectionChanged="ArenaWorkshopCombo_SelectionChanged">
+                  <ComboBoxItem Content="Workshop" />
+                  <ComboBoxItem Content="B1" />
+                  <ComboBoxItem Content="B2" />
+                  <ComboBoxItem Content="All" />
+                </ComboBox>
+                <Button Name="ArenaReloadButton" Content="Reload Arena" Click="ArenaReloadButton_Click" Margin="6,0,0,0" />
+              </WrapPanel>
+              <WrapPanel>
+                <CheckBox Name="ArenaOnlyOccupiedCheckBox" Content="Only occupied" IsChecked="False"
+                          IsEnabled="False" ToolTip.Tip="Requires a verified Arena Workshop slot reader." />
+                <Button Name="ArenaGtaImagesButton" Content="GTA Images" IsEnabled="False" Margin="8,0,0,0"
+                        ToolTip.Tip="No verified vehicle image catalog is present." />
+              </WrapPanel>
+              <TextBlock Name="ArenaSlotCountLabel" Text="No verified slot data loaded" Foreground="Gray" FontSize="11" />
+            </StackPanel>
+            <ListBox Name="ArenaVehicleList" Margin="0,10,0,0" IsEnabled="False">
+              <TextBlock Text="Vehicle slots will appear here when a verified Arena Workshop reader is available. No vehicle entries or counts have been fabricated." TextWrapping="Wrap" Margin="10" Foreground="Gray" />
+            </ListBox>
+          </DockPanel>
+        </Border>
+
+        <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
+
+        <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto" Margin="0">
+          <Border Grid.Row="0" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="12" Margin="0,0,0,8">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="3">
+                <TextBlock Text="Selected vehicle" Classes="sectionHeader" />
+                <TextBlock Name="ArenaSelectedVehicleLabel" Text="No vehicle selected" FontSize="16" FontWeight="Bold" />
+                <TextBlock Name="ArenaSelectedSlotLabel" Text="Workshop filter: Workshop    Bay: —" Foreground="Gray" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="3" HorizontalAlignment="Right">
+                <TextBlock Text="CONSOLE" FontSize="9" Foreground="Gray" HorizontalAlignment="Right" />
+                <TextBlock Name="ArenaConnectionStatusLabel" Text="PS4: not connected" FontWeight="Bold" HorizontalAlignment="Right" />
+                <TextBlock Name="ArenaGameStatusLabel" Text="GTA V: not attached" Foreground="Gray" HorizontalAlignment="Right" />
+              </StackPanel>
+            </Grid>
+          </Border>
+          <Border Grid.Row="1" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="18">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" MaxWidth="520">
+              <Border Width="360" Height="190" BorderBrush="{DynamicResource EnkishBlueDim}" BorderThickness="1" CornerRadius="4" Background="#111318">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+                  <TextBlock Text="ENKISH GTA RTM" Foreground="{DynamicResource EnkishSilverDim}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" />
+                  <TextBlock Text="VEHICLE PREVIEW" Foreground="{DynamicResource EnkishBlue}" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" />
+                  <TextBlock Text="No vehicle image loaded" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" />
+                </StackPanel>
+              </Border>
+              <TextBlock Text="Current Arena name" Foreground="Gray" />
+              <TextBlock Name="ArenaCurrentNameLabel" Text="Not read — no verified Arena name reader" FontSize="16" FontWeight="Bold" TextWrapping="Wrap" HorizontalAlignment="Center" />
+              <TextBlock Name="ArenaNamePreviewText" Text="Name preview" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource EnkishSilver}" HorizontalAlignment="Center" TextWrapping="Wrap" />
+              <TextBlock Text="Preview-only until the game version, slot mapping and name write method are verified." Foreground="Gray" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Border>
+          <Border Grid.Row="2" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,8,0,0">
+            <TextBlock Name="ArenaEditorStatusLabel" Text="Connect status is shared with the main RTM toolbar. Arena slot reading and writes are currently unavailable because no verified mapping is present." Foreground="Gray" TextWrapping="Wrap" FontSize="11" />
+          </Border>
+        </Grid>
+
+        <GridSplitter Grid.Column="3" Background="Transparent" ResizeDirection="Columns" />
+
+        <Border Grid.Column="4" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="10">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
+              <TextBlock Text="Name customisation" Classes="sectionHeader" />
+              <TextBlock Text="Character targeting is unavailable until an Arena mapping is verified." Foreground="Gray" FontSize="11" TextWrapping="Wrap" />
+              <TextBlock Text="New name (local draft)" FontSize="11" Foreground="Gray" />
+              <TextBox Name="ArenaNewNameTextBox" Watermark="Enter a name to preview" TextChanged="ArenaNewNameTextBox_TextChanged" />
+              <WrapPanel>
+                <Button Name="ArenaApplyButton" Content="Apply" IsEnabled="False" ToolTip.Tip="Disabled: no verified Arena vehicle/name mapping or safe write method is available." />
+                <Button Name="ArenaResetButton" Content="Reset" Click="ArenaResetButton_Click" Margin="6,0,0,0" />
+                <Button Name="ArenaCopyButton" Content="Copy" Click="ArenaCopyButton_Click" Margin="6,0,0,0" />
+              </WrapPanel>
+              <TextBlock Name="ArenaValidationLabel" Text="Draft is local only; game encoding and limits are not verified." Foreground="Gray" FontSize="11" TextWrapping="Wrap" />
+            </StackPanel>
+            <TabControl>
+              <TabItem Header="Basic Colours">
+                <StackPanel Margin="8" Spacing="10">
+                  <TextBlock Text="Colour presets affect this local preview only. No Arena colour IDs are verified." Foreground="Gray" FontSize="11" TextWrapping="Wrap" />
+                  <WrapPanel>
+                    <Button Content="Silver" Tag="#C9CFD6" Background="#C9CFD6" Width="74" Margin="0,0,5,5" Click="ArenaBasicColorButton_Click" />
+                    <Button Content="Red" Tag="#E53935" Background="#E53935" Width="62" Margin="0,0,5,5" Click="ArenaBasicColorButton_Click" />
+                    <Button Content="Blue" Tag="#2AB2FF" Background="#2AB2FF" Width="62" Margin="0,0,5,5" Click="ArenaBasicColorButton_Click" />
+                    <Button Content="Green" Tag="#43A047" Background="#43A047" Width="68" Margin="0,0,5,5" Click="ArenaBasicColorButton_Click" />
+                    <Button Content="Gold" Tag="#FBC02D" Background="#FBC02D" Width="62" Margin="0,0,5,5" Click="ArenaBasicColorButton_Click" />
+                    <Button Content="Purple" Tag="#8E24AA" Background="#8E24AA" Width="72" Margin="0,0,5,5" Click="ArenaBasicColorButton_Click" />
+                  </WrapPanel>
+                  <TextBlock Name="ArenaColorPreviewLabel" Text="Preview colour: Silver" />
+                  <Button Content="Clear selected colour" Click="ArenaClearColorButton_Click" HorizontalAlignment="Left" />
+                </StackPanel>
+              </TabItem>
+              <TabItem Header="HUD Colours (235)">
+                <StackPanel Margin="8" Spacing="8">
+                  <TextBlock Text="HUD colour search" Classes="sectionHeader" FontSize="13" />
+                  <TextBox Name="ArenaHudColorSearchBox" Watermark="Search verified HUD colours" TextChanged="ArenaHudColorSearchBox_TextChanged" />
+                  <TextBlock Name="ArenaHudColorStatusLabel" Text="No verified 235-entry HUD colour catalog is present; results are intentionally empty." Foreground="Gray" TextWrapping="Wrap" />
+                  <ListBox Name="ArenaHudColorList" IsEnabled="False" />
+                  <Button Content="Clear selected colour" Click="ArenaClearColorButton_Click" HorizontalAlignment="Left" />
+                </StackPanel>
+              </TabItem>
+              <TabItem Header="Symbols &amp; Styles">
+                <StackPanel Margin="8" Spacing="8">
+                  <TextBlock Text="Symbols and styles" Classes="sectionHeader" FontSize="13" />
+                  <TextBlock Text="No Arena-specific symbol/style definitions are verified in this project. The preview uses plain draft text and does not claim GTA formatting support." Foreground="Gray" TextWrapping="Wrap" />
+                  <TextBlock Text="Character target" Foreground="Gray" FontSize="11" />
+                  <TextBlock Text="Unavailable — Arena character-to-slot mapping not verified" TextWrapping="Wrap" />
+                </StackPanel>
+              </TabItem>
+              <TabItem Header="Fonts &amp; Sizes">
+                <StackPanel Margin="8" Spacing="8">
+                  <TextBlock Text="Fonts and sizes" Classes="sectionHeader" FontSize="13" />
+                  <TextBlock Text="Text formatting is preview-only. No Arena font or size values are verified." Foreground="Gray" TextWrapping="Wrap" />
+                  <TextBlock Text="Preview size" Foreground="Gray" FontSize="11" />
+                  <ComboBox Name="ArenaPreviewSizeCombo" SelectedIndex="1" SelectionChanged="ArenaPreviewSizeCombo_SelectionChanged">
+                    <ComboBoxItem Content="Small preview" Tag="16" />
+                    <ComboBoxItem Content="Standard preview" Tag="22" />
+                    <ComboBoxItem Content="Large preview" Tag="30" />
+                  </ComboBox>
+                </StackPanel>
               </TabItem>
             </TabControl>
           </DockPanel>

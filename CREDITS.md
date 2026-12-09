@@ -64,7 +64,7 @@ credited for exactly the parts each one contributed.
 - Local outfit preset library (`OutfitPresetStore`) and input validation
   (`OutfitValidator`) are new, added for this port; they do not change the
   outfit memory layout, file format, or wire protocol.
-- Vehicle Studio, the Memory Inspector, Console Manager, Payload Centre and
+- Vehicle Studio, the Memory Inspector, Console Manager, Payload Centre,
   Mod Menu Creator (including its Feature Builder, theme presets,
   controller-mapping documentation and Compatibility Manager) are this
   project's own new code, built on top of the ported PS4 connection and
@@ -73,6 +73,16 @@ credited for exactly the parts each one contributed.
   `SaveErrors.cs`) that is not covered by the per-file attribution comments
   described in `NOTICE-StoryMode-SaveFormat.txt` is likewise this project's
   own.
+- The Arena Wars Name Editor workspace is this project's own UI code. Its
+  local draft and preview controls do not use a verified Arena memory map;
+  no vehicle slots or name writes are claimed to work.
+- `src/AriseOutfitRtm.Gui/Assets/Branding/gta-rtm.png` is an unmodified copy
+  of the project's supplied ENKISH logo in Downloads. The source file is
+  retained there unchanged.
+- The public JDM_RTM repository by `jdmdrlft` was inspected, including its
+  commit history. It contains README/changelog/credits/license material but
+  no application source files, so no JDM implementation is copied or claimed
+  here. Its README is a feature description, not the source implementation.
 
 ## Trademarks
 
