@@ -75,6 +75,37 @@ namespace AriseOutfitRtm.Core.Tests.Onboarding
         }
 
         [Fact]
+        public void Save_ThenLoad_RoundTripsModMenuWorkspaceSizes()
+        {
+            UserPreferences prefs = new UserPreferences
+            {
+                ModMenuExplorerWidth = 320,
+                ModMenuInspectorWidth = 360,
+                ModMenuOutputHeight = 200,
+                ModMenuAdvancedToolsVisible = false,
+            };
+
+            store.Save(prefs);
+            UserPreferences loaded = store.Load();
+
+            Assert.Equal(320, loaded.ModMenuExplorerWidth);
+            Assert.Equal(360, loaded.ModMenuInspectorWidth);
+            Assert.Equal(200, loaded.ModMenuOutputHeight);
+            Assert.False(loaded.ModMenuAdvancedToolsVisible);
+        }
+
+        [Fact]
+        public void Load_WithNoFile_ModMenuWorkspaceSizesAreNull()
+        {
+            UserPreferences prefs = store.Load();
+
+            Assert.Null(prefs.ModMenuExplorerWidth);
+            Assert.Null(prefs.ModMenuInspectorWidth);
+            Assert.Null(prefs.ModMenuOutputHeight);
+            Assert.True(prefs.ModMenuAdvancedToolsVisible);
+        }
+
+        [Fact]
         public void ToggleFavorite_Twice_RemovesIt()
         {
             UserPreferences prefs = new UserPreferences();

@@ -27,6 +27,15 @@ namespace AriseOutfitRtm.Core.ModMenu
         public static MenuOption? FindOption(ModMenuProject project, string menuId, string optionId)
             => FindMenu(project, menuId)?.Options.FirstOrDefault(o => o.Id == optionId);
 
+        /// <summary>
+        /// Finds the first menu with a Submenu-type option pointing at <paramref name="menuId"/>.
+        /// Used by the Live Designer's preview "Back" action to walk up the tree without needing
+        /// its own navigation-stack state. If a submenu is linked from more than one parent, this
+        /// returns whichever parent appears first in <see cref="ModMenuProject.Menus"/>.
+        /// </summary>
+        public static MenuDefinition? FindParentMenu(ModMenuProject project, string menuId)
+            => project.Menus.FirstOrDefault(m => m.Options.Any(o => o.Type == MenuOptionType.Submenu && o.SubmenuId == menuId));
+
         /// <summary>Adds a new submenu, and a Submenu-type option in the parent menu that opens it.</summary>
         public static MenuDefinition AddSubmenu(ModMenuProject project, string parentMenuId, string title)
         {

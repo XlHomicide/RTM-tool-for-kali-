@@ -18,6 +18,14 @@ namespace AriseOutfitRtm.Core.Onboarding
         public List<string> FavoriteToolIds { get; set; } = new();
         public List<string> PinnedToolIds { get; set; } = new();
 
+        // ---- Mod Menu Creator workspace layout (section 1 of the Mod Menu Creator 2.0
+        // brief: "remember workspace preferences"). Null means "use the XAML default" -
+        // these only ever affect panel sizes, never project data.
+        public double? ModMenuExplorerWidth { get; set; }
+        public double? ModMenuInspectorWidth { get; set; }
+        public double? ModMenuOutputHeight { get; set; }
+        public bool ModMenuAdvancedToolsVisible { get; set; } = true;
+
         public bool IsFavorite(string toolId) => FavoriteToolIds.Contains(toolId, StringComparer.OrdinalIgnoreCase);
 
         public bool IsPinned(string toolId) => PinnedToolIds.Contains(toolId, StringComparer.OrdinalIgnoreCase);

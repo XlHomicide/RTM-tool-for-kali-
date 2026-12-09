@@ -5,7 +5,8 @@
         Icon="avares://AriseOutfitRtm.Gui/Assets/Branding/enkish-icon-256.png"
         Width="1600" Height="980" MinWidth="1340" MinHeight="860"
         WindowStartupLocation="CenterScreen"
-        Background="#0A0A0C">
+        Background="#0A0A0C"
+        Closing="MainWindow_Closing">
   <Grid>
   <DockPanel Margin="10">
 
@@ -920,11 +921,12 @@
         </Border>
       </Grid>
 
-      <Grid Grid.Column="2" Name="ModMenuCreatorPage" IsVisible="False" ColumnDefinitions="380,10,*">
+      <Grid Grid.Column="2" Name="ModMenuCreatorPage" IsVisible="False" RowDefinitions="*,6,180">
+        <Grid Grid.Row="0" Name="ModMenuMainAreaGrid" ColumnDefinitions="300,6,*,6,340">
         <Border Grid.Column="0" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="10">
           <ScrollViewer>
           <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Text="Mod Menu Creator" Classes="sectionHeader" Margin="0,0,0,6" />
+            <TextBlock DockPanel.Dock="Top" Text="Explorer" Classes="sectionHeader" Margin="0,0,0,6" />
             <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,0,0,8"
                        Text="Designs a Story Mode mod-menu project: its menu tree, appearance, and which of this app's own already-verified offline-save/outfit actions each option runs. There is no verified CSC/PRX/SPRX format or PS4 homebrew SDK available here, so nothing built in this tab is a PS4-native file - see Build &amp; Validate for exactly what 'build' produces." />
             <TextBlock DockPanel.Dock="Top" Name="ModMenuTargetInfoLabel" TextWrapping="Wrap" Foreground="#C8102E" FontSize="11" FontWeight="Bold" Margin="0,0,0,8"
@@ -969,7 +971,31 @@
           </ScrollViewer>
         </Border>
 
+        <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
+
         <Border Grid.Column="2" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="10">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="Live Designer" Classes="sectionHeader" Margin="0,0,0,4" />
+            <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,0,0,8"
+                       Text="A live preview of the selected menu, drawn by ENKISH RTM's own designer. Click an option to select it, or use Simulate below to walk the menu, open submenus and flip/adjust a value the way a navigation device would - this only simulates behaviour inside this app's designer; it is not evidence of PS4/in-game rendering, input or any live controller binding." />
+            <TextBlock DockPanel.Dock="Top" Text="Simulate navigation" FontSize="12" FontWeight="Bold" Margin="0,0,0,2" />
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+              <Button Name="ModMenuPreviewNavUpButton" Content="▲ Up" Click="ModMenuPreviewNavUpButton_Click" Margin="0,0,6,6" />
+              <Button Name="ModMenuPreviewNavDownButton" Content="▼ Down" Click="ModMenuPreviewNavDownButton_Click" Margin="0,0,6,6" />
+              <Button Name="ModMenuPreviewSelectButton" Content="Select ►" Click="ModMenuPreviewSelectButton_Click" Margin="0,0,6,6" />
+              <Button Name="ModMenuPreviewBackButton" Content="◄ Back" Click="ModMenuPreviewBackButton_Click" Margin="0,0,6,6" />
+            </WrapPanel>
+            <ScrollViewer>
+              <Border Name="ModMenuPreviewBorder" BorderThickness="2" BorderBrush="Gray" Padding="12" HorizontalAlignment="Left" VerticalAlignment="Top" Width="420">
+                <StackPanel Name="ModMenuPreviewPanel" Spacing="4" />
+              </Border>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+
+        <GridSplitter Grid.Column="3" Background="Transparent" ResizeDirection="Columns" />
+
+        <Border Grid.Column="4" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="10">
           <TabControl>
             <TabControl.Styles>
               <Style Selector="TabItem">
@@ -1090,75 +1116,67 @@
 
             <TabItem Header="Appearance">
               <ScrollViewer>
-                <Grid Margin="4" ColumnDefinitions="260,20,*">
-                  <StackPanel Grid.Column="0" Spacing="6">
-                    <TextBlock Text="Menu appearance" Classes="sectionHeader" FontSize="13" />
-                    <TextBlock Text="Title" FontSize="11" Foreground="Gray" />
-                    <TextBox Name="ModMenuAppearanceTitleBox" />
-                    <TextBlock Text="Subtitle" FontSize="11" Foreground="Gray" />
-                    <TextBox Name="ModMenuAppearanceSubtitleBox" />
-                    <TextBlock Text="Header text" FontSize="11" Foreground="Gray" />
-                    <TextBox Name="ModMenuAppearanceHeaderBox" />
-                    <TextBlock Text="Footer text" FontSize="11" Foreground="Gray" />
-                    <TextBox Name="ModMenuAppearanceFooterBox" />
-                    <TextBlock Text="Background colour (hex)" FontSize="11" Foreground="Gray" />
-                    <TextBox Name="ModMenuAppearanceBackgroundColorBox" />
-                    <TextBlock Text="Text colour (hex)" FontSize="11" Foreground="Gray" />
-                    <TextBox Name="ModMenuAppearanceTextColorBox" />
-                    <TextBlock Text="Highlight colour (hex)" FontSize="11" Foreground="Gray" />
-                    <TextBox Name="ModMenuAppearanceHighlightColorBox" />
-                    <TextBlock Text="Selected text colour (hex)" FontSize="11" Foreground="Gray" />
-                    <TextBox Name="ModMenuAppearanceSelectedTextColorBox" />
-                    <WrapPanel>
-                      <StackPanel Margin="0,0,10,0">
-                        <TextBlock Text="Position X (0-1)" FontSize="11" Foreground="Gray" />
-                        <NumericUpDown Name="ModMenuAppearancePositionXBox" Width="110" FormatString="0.00" Increment="0.01" Minimum="0" Maximum="1" />
-                      </StackPanel>
-                      <StackPanel>
-                        <TextBlock Text="Position Y (0-1)" FontSize="11" Foreground="Gray" />
-                        <NumericUpDown Name="ModMenuAppearancePositionYBox" Width="110" FormatString="0.00" Increment="0.01" Minimum="0" Maximum="1" />
-                      </StackPanel>
-                    </WrapPanel>
-                    <WrapPanel>
-                      <StackPanel Margin="0,0,10,0">
-                        <TextBlock Text="Width (px)" FontSize="11" Foreground="Gray" />
-                        <NumericUpDown Name="ModMenuAppearanceWidthBox" Width="110" Minimum="1" />
-                      </StackPanel>
-                      <StackPanel>
-                        <TextBlock Text="Font size" FontSize="11" Foreground="Gray" />
-                        <NumericUpDown Name="ModMenuAppearanceFontSizeBox" Width="110" Minimum="1" />
-                      </StackPanel>
-                    </WrapPanel>
-                    <TextBlock Text="Font family" FontSize="11" Foreground="Gray" />
-                    <TextBox Name="ModMenuAppearanceFontFamilyBox" />
-                    <TextBlock Text="Text alignment" FontSize="11" Foreground="Gray" />
-                    <ComboBox Name="ModMenuAppearanceAlignmentCombo" HorizontalAlignment="Stretch">
-                      <ComboBoxItem Content="Left" />
-                      <ComboBoxItem Content="Center" />
-                      <ComboBoxItem Content="Right" />
-                    </ComboBox>
-                    <WrapPanel>
-                      <StackPanel Margin="0,0,10,0">
-                        <TextBlock Text="Option spacing" FontSize="11" Foreground="Gray" />
-                        <NumericUpDown Name="ModMenuAppearanceSpacingBox" Width="110" Minimum="0" />
-                      </StackPanel>
-                      <StackPanel>
-                        <TextBlock Text="Visible option count" FontSize="11" Foreground="Gray" />
-                        <NumericUpDown Name="ModMenuAppearanceVisibleCountBox" Width="110" Minimum="1" />
-                      </StackPanel>
-                    </WrapPanel>
-                    <CheckBox Name="ModMenuAppearanceScrollingCheck" Content="Scrolling enabled" />
-                    <Button Name="ModMenuApplyAppearanceButton" Content="Apply appearance" Click="ModMenuApplyAppearanceButton_Click" Margin="0,6,0,0" />
-                  </StackPanel>
-
-                  <StackPanel Grid.Column="2" Spacing="6">
-                    <TextBlock Text="Live design preview" Classes="sectionHeader" FontSize="13" />
-                    <TextBlock Text="This previews how the Menu Designer draws your design inside ENKISH RTM. It is not a claim about PS4/in-game rendering - this project has no verified in-game menu renderer." Foreground="Gray" FontSize="11" TextWrapping="Wrap" />
-                    <Border Name="ModMenuPreviewBorder" BorderThickness="2" BorderBrush="Gray" Padding="12" Width="420" HorizontalAlignment="Left">
-                      <StackPanel Name="ModMenuPreviewPanel" Spacing="4" />
-                    </Border>
-                  </StackPanel>
-                </Grid>
+                <StackPanel Margin="4" Spacing="6" MaxWidth="320">
+                  <TextBlock Text="Menu appearance" Classes="sectionHeader" FontSize="13" />
+                  <TextBlock Text="Title" FontSize="11" Foreground="Gray" />
+                  <TextBox Name="ModMenuAppearanceTitleBox" />
+                  <TextBlock Text="Subtitle" FontSize="11" Foreground="Gray" />
+                  <TextBox Name="ModMenuAppearanceSubtitleBox" />
+                  <TextBlock Text="Header text" FontSize="11" Foreground="Gray" />
+                  <TextBox Name="ModMenuAppearanceHeaderBox" />
+                  <TextBlock Text="Footer text" FontSize="11" Foreground="Gray" />
+                  <TextBox Name="ModMenuAppearanceFooterBox" />
+                  <TextBlock Text="Background colour (hex)" FontSize="11" Foreground="Gray" />
+                  <TextBox Name="ModMenuAppearanceBackgroundColorBox" />
+                  <TextBlock Text="Text colour (hex)" FontSize="11" Foreground="Gray" />
+                  <TextBox Name="ModMenuAppearanceTextColorBox" />
+                  <TextBlock Text="Highlight colour (hex)" FontSize="11" Foreground="Gray" />
+                  <TextBox Name="ModMenuAppearanceHighlightColorBox" />
+                  <TextBlock Text="Selected text colour (hex)" FontSize="11" Foreground="Gray" />
+                  <TextBox Name="ModMenuAppearanceSelectedTextColorBox" />
+                  <WrapPanel>
+                    <StackPanel Margin="0,0,10,0">
+                      <TextBlock Text="Position X (0-1)" FontSize="11" Foreground="Gray" />
+                      <NumericUpDown Name="ModMenuAppearancePositionXBox" Width="110" FormatString="0.00" Increment="0.01" Minimum="0" Maximum="1" />
+                    </StackPanel>
+                    <StackPanel>
+                      <TextBlock Text="Position Y (0-1)" FontSize="11" Foreground="Gray" />
+                      <NumericUpDown Name="ModMenuAppearancePositionYBox" Width="110" FormatString="0.00" Increment="0.01" Minimum="0" Maximum="1" />
+                    </StackPanel>
+                  </WrapPanel>
+                  <WrapPanel>
+                    <StackPanel Margin="0,0,10,0">
+                      <TextBlock Text="Width (px)" FontSize="11" Foreground="Gray" />
+                      <NumericUpDown Name="ModMenuAppearanceWidthBox" Width="110" Minimum="1" />
+                    </StackPanel>
+                    <StackPanel>
+                      <TextBlock Text="Font size" FontSize="11" Foreground="Gray" />
+                      <NumericUpDown Name="ModMenuAppearanceFontSizeBox" Width="110" Minimum="1" />
+                    </StackPanel>
+                  </WrapPanel>
+                  <TextBlock Text="Font family" FontSize="11" Foreground="Gray" />
+                  <TextBox Name="ModMenuAppearanceFontFamilyBox" />
+                  <TextBlock Text="Text alignment" FontSize="11" Foreground="Gray" />
+                  <ComboBox Name="ModMenuAppearanceAlignmentCombo" HorizontalAlignment="Stretch">
+                    <ComboBoxItem Content="Left" />
+                    <ComboBoxItem Content="Center" />
+                    <ComboBoxItem Content="Right" />
+                  </ComboBox>
+                  <WrapPanel>
+                    <StackPanel Margin="0,0,10,0">
+                      <TextBlock Text="Option spacing" FontSize="11" Foreground="Gray" />
+                      <NumericUpDown Name="ModMenuAppearanceSpacingBox" Width="110" Minimum="0" />
+                    </StackPanel>
+                    <StackPanel>
+                      <TextBlock Text="Visible option count" FontSize="11" Foreground="Gray" />
+                      <NumericUpDown Name="ModMenuAppearanceVisibleCountBox" Width="110" Minimum="1" />
+                    </StackPanel>
+                  </WrapPanel>
+                  <CheckBox Name="ModMenuAppearanceScrollingCheck" Content="Scrolling enabled" />
+                  <Button Name="ModMenuApplyAppearanceButton" Content="Apply appearance" Click="ModMenuApplyAppearanceButton_Click" Margin="0,6,0,0" />
+                  <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,4,0,0"
+                             Text="See the Live Designer panel (centre) for this appearance applied to the current menu." />
+                </StackPanel>
               </ScrollViewer>
             </TabItem>
 
@@ -1211,7 +1229,8 @@
                     <Button Name="ModMenuValidateScriptButton" Content="Validate script" Click="ModMenuValidateScriptButton_Click" Margin="0,0,6,6" />
                     <Button Name="ModMenuBindScriptToOptionButton" Content="Bind script to selected option" Click="ModMenuBindScriptToOptionButton_Click" IsEnabled="False" Margin="0,0,6,6" />
                   </WrapPanel>
-                  <TextBox Name="ModMenuScriptValidationResultsBox" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" FontFamily="monospace" FontSize="11" Text="Not validated yet." />
+                  <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,0,0,0"
+                             Text="See the Output panel below (Script validation tab) for results." />
                 </DockPanel>
               </Grid>
             </TabItem>
@@ -1256,6 +1275,7 @@
             </TabItem>
 
             <TabItem Header="Controller">
+              <ScrollViewer>
               <StackPanel Margin="4" Spacing="6" MaxWidth="420">
                 <TextBlock Text="Controller configuration" Classes="sectionHeader" FontSize="13" />
                 <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="11"
@@ -1316,6 +1336,7 @@
                 </WrapPanel>
                 <Button Name="ModMenuApplyControllerButton" Content="Apply controller mapping" Click="ModMenuApplyControllerButton_Click" Margin="0,6,0,0" />
               </StackPanel>
+              </ScrollViewer>
             </TabItem>
 
             <TabItem Header="Themes">
@@ -1328,7 +1349,7 @@
                 <DockPanel Grid.Column="2">
                   <TextBlock DockPanel.Dock="Top" Text="Saved project themes" Classes="sectionHeader" FontSize="13" Margin="0,0,0,6" />
                   <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,0,0,6"
-                             Text="Saves the current Appearance tab's colours as a reusable theme in this project. Applying a theme updates Appearance immediately; use the Appearance tab's live preview to check it." />
+                             Text="Saves the current Appearance tab's colours as a reusable theme in this project. Applying a theme updates Appearance immediately; use the Live Designer panel to check it." />
                   <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                     <TextBox Name="ModMenuNewThemeNameBox" Watermark="Theme name" Width="140" Margin="0,0,6,6" />
                     <Button Name="ModMenuSaveThemeButton" Content="Save current appearance as theme" Click="ModMenuSaveThemeButton_Click" Margin="0,0,6,6" />
@@ -1348,12 +1369,37 @@
                   <Button Name="ModMenuValidateProjectButton" Content="Validate project" Click="ModMenuValidateProjectButton_Click" Margin="0,0,6,6" />
                   <Button Name="ModMenuBuildButton" Content="Build package..." Click="ModMenuBuildButton_Click" Margin="0,0,6,6" />
                 </WrapPanel>
-                <TextBox DockPanel.Dock="Top" Name="ModMenuValidationResultsBox" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" FontFamily="monospace" FontSize="11" Height="140" Margin="0,0,0,10" Text="Not validated yet." />
-                <TextBlock DockPanel.Dock="Top" Text="Build history" FontSize="12" FontWeight="Bold" Margin="0,0,0,4" />
-                <ListBox Name="ModMenuBuildHistoryListBox" />
+                <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="11"
+                           Text="See the Output panel below for validation results and build history." />
               </DockPanel>
             </TabItem>
           </TabControl>
+        </Border>
+        </Grid>
+
+        <GridSplitter Grid.Row="1" Background="Transparent" ResizeDirection="Rows" HorizontalAlignment="Stretch" />
+
+        <Border Grid.Row="2" Classes="panel" BorderThickness="1" CornerRadius="4" Padding="10">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="Output" Classes="sectionHeader" FontSize="13" Margin="0,0,0,4" />
+            <TabControl>
+              <TabControl.Styles>
+                <Style Selector="TabItem">
+                  <Setter Property="FontSize" Value="12" />
+                  <Setter Property="Padding" Value="8,4" />
+                </Style>
+              </TabControl.Styles>
+              <TabItem Header="Validation">
+                <TextBox Name="ModMenuValidationResultsBox" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" FontFamily="monospace" FontSize="11" Text="Not validated yet." />
+              </TabItem>
+              <TabItem Header="Script validation">
+                <TextBox Name="ModMenuScriptValidationResultsBox" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" FontFamily="monospace" FontSize="11" Text="Not validated yet." />
+              </TabItem>
+              <TabItem Header="Build history">
+                <ListBox Name="ModMenuBuildHistoryListBox" />
+              </TabItem>
+            </TabControl>
+          </DockPanel>
         </Border>
       </Grid>
     </Grid>

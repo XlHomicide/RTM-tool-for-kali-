@@ -93,5 +93,40 @@ namespace AriseOutfitRtm.Core.Tests.ModMenu
             Assert.Equal("B", options[0].Label);
             Assert.Equal("A", options[1].Label);
         }
+
+        [Fact]
+        public void FindParentMenu_ForSubmenu_ReturnsTheMenuThatLinksToIt()
+        {
+            ModMenuProject project = ModMenuProjectEditor.CreateNewProject("My Menu");
+            MenuDefinition submenu = ModMenuProjectEditor.AddSubmenu(project, project.RootMenuId, "Weapons");
+
+            MenuDefinition? parent = ModMenuProjectEditor.FindParentMenu(project, submenu.Id);
+
+            Assert.NotNull(parent);
+            Assert.Equal(project.RootMenuId, parent!.Id);
+        }
+
+        [Fact]
+        public void FindParentMenu_ForRootMenu_ReturnsNull()
+        {
+            ModMenuProject project = ModMenuProjectEditor.CreateNewProject("My Menu");
+
+            MenuDefinition? parent = ModMenuProjectEditor.FindParentMenu(project, project.RootMenuId);
+
+            Assert.Null(parent);
+        }
+
+        [Fact]
+        public void FindParentMenu_ForNestedSubmenu_ReturnsItsDirectParentNotTheRoot()
+        {
+            ModMenuProject project = ModMenuProjectEditor.CreateNewProject("My Menu");
+            MenuDefinition weapons = ModMenuProjectEditor.AddSubmenu(project, project.RootMenuId, "Weapons");
+            MenuDefinition pistols = ModMenuProjectEditor.AddSubmenu(project, weapons.Id, "Pistols");
+
+            MenuDefinition? parent = ModMenuProjectEditor.FindParentMenu(project, pistols.Id);
+
+            Assert.NotNull(parent);
+            Assert.Equal(weapons.Id, parent!.Id);
+        }
     }
 }
